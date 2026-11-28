@@ -102,6 +102,25 @@ td:first-child{white-space:nowrap}
 .chart{position:relative;height:240px}
 details summary{cursor:pointer;font-weight:600}
 .histitem{display:grid;gap:4px;padding:10px 0;border-top:1px solid var(--line)}
+a.sub{color:inherit;text-decoration:none} a.sub:hover{text-decoration:underline}
+.lvl{font:700 15px var(--display);background:var(--accent);color:var(--accent-ink);padding:6px 10px;border-radius:10px;white-space:nowrap}
+.bar.big{height:10px;margin-top:6px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;margin-top:6px}
+.stat .num{font:700 18px var(--display)}
+.round{display:grid;grid-template-columns:30px 1fr auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.round .rn{font:700 13px var(--display);color:var(--muted)}
+.rdot{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:6px;font:700 12px var(--body);margin-left:2px}
+.boss{display:grid;gap:4px;padding:8px 0;border-top:1px solid var(--line)} .boss:first-of-type{border-top:0}
+.bar.hp{height:10px} .bar.hp i{background:var(--bad)}
+.star{font-size:20px;min-height:28px;padding:0 4px}
+.badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.badge{border:1px dashed var(--line);border-radius:10px;padding:8px;display:grid;gap:2px;color:var(--muted);font-size:12px}
+.badge b{font-size:13px} .badge.got{border:1px solid var(--good);background:var(--good-soft);color:var(--good)}
+.cal{display:grid;grid-template-rows:repeat(7,1fr);grid-auto-flow:column;grid-auto-columns:1fr;gap:3px;max-width:420px}
+.cal i,.lg{display:block;aspect-ratio:1;border-radius:3px;background:var(--line)}
+.lg{display:inline-block;width:10px;height:10px;margin-right:4px;vertical-align:-1px}
+.cal-none{background:var(--line)!important;opacity:.5} .cal-fut{background:transparent!important}
+.cal-gym{background:var(--accent)!important} .cal-club{background:var(--bad)!important} .cal-car{background:var(--good)!important} .cal-rep{background:var(--muted)!important;opacity:.6}
 .kpi-neg{color:var(--bad)} .kpi-pos{color:var(--good)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @media (max-width:420px){.grid3{grid-template-columns:1fr 1fr}}
@@ -111,7 +130,7 @@ details summary{cursor:pointer;font-weight:600}
 <div class="wrap" id="view"></div>
 <nav class="tabs" aria-label="Sections">
   <a href="#jour" data-tab="jour"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Jour</a>
-  <a href="#bloc" data-tab="bloc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M9 4v17M15 4v17"/></svg>Bloc</a>
+  <a href="#carriere" data-tab="carriere"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M17 6h3v2a3 3 0 0 1-3 3M7 6H4v2a3 3 0 0 0 3 3"/></svg>Carrière</a>
   <a href="#entrainement" data-tab="entrainement"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/></svg>Muscu</a>
   <a href="#argent" data-tab="argent"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20M6 15h4"/></svg>Argent</a>
   <a href="#corps" data-tab="corps"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19l5-7 4 4 7-10"/><circle cx="20" cy="6" r="1.5"/></svg>Corps</a>
@@ -264,7 +283,7 @@ const COMMUTE = { bixi:'Bixi', metro:'Métro', none:'Aucun' };
 const ACCLABEL = { desj:'Desjardins', wsc:'WS chèque', capone:'Capital One' };
 const nv = x => (x===''||x==null) ? null : Number(x);
 const sv = x => (x===''||x==null) ? null : String(x);
-function emptyRaw(){ return { journal:[], seances:[], series:[], cardio:[], pesees:[], soldes:[], recurrents:[], reglages:[], programme:[], revenus:[] }; }
+function emptyRaw(){ return { journal:[], seances:[], series:[], cardio:[], pesees:[], soldes:[], recurrents:[], reglages:[], programme:[], revenus:[], club:[] }; }
 
 // Même logique que le script : on applique l'opération aux lignes locales, puis on relit.
 function applyRaw(R, op){
@@ -284,7 +303,9 @@ function applyRaw(R, op){
     case 'balances': R.soldes.push([op.date, e(op.desj), e(op.wsc), e(op.wsi), e(op.capone), e(op.stmtBal), e(op.minDue), e(op.dueDate), 'App '+op.id]); break;
     case 'rec': up(R.recurrents, op.id, [op.id, op.name, e(op.amount), e(op.day), op.account, op.active, e(op.note)]); break;
     case 'delRec': R.recurrents = del(R.recurrents, op.id); break;
-    case 'settings': Object.keys(op.values).forEach(k => { const r = R.reglages.find(x => x[0]===k); if (r) r[2] = e(op.values[k]); }); break;
+    case 'settings': Object.keys(op.values).forEach(k => { const r = R.reglages.find(x => x[0]===k); if (r) r[2] = e(op.values[k]); else R.reglages.push([k, '', e(op.values[k]), '']); }); break;
+    case 'aw': R.club = R.club || []; if (R.club.some(r => r[0]===op.id)) break; R.club.push([op.id, op.date, op.opp, op.arm, op.res, e(op.note)]); break;
+    case 'delAw': R.club = (R.club || []).filter(r => String(r[0])!==String(op.id)); break;
     case 'income': R.revenus = R.revenus || []; if (R.revenus.some(r => r[0]===op.id)) break; R.revenus.push([op.id, op.date, op.type, e(op.amount), op.account, e(op.note)]); break;
     case 'delIncome': R.revenus = del(R.revenus || [], op.id); break;
   }
@@ -341,6 +362,9 @@ function parseRaw(R){
   S.exlib = Array.from(new Set([...EXLIB, ...R.series.map(r => String(r[2]))]));
   const allInc = (R.revenus || []);
   S.planned = allInc.filter(r => /^prévu/i.test(String(r[2]))).map(r => ({ _id:String(r[0]), date:String(r[1]), kind: /revenu/i.test(String(r[2])) ? 'rev' : 'dep', amount:+r[3]||0, account: accKey[r[4]] || 'desj', desc:String(r[5]||'') })).filter(x => x.amount).sort((a,b) => a.date<b.date?-1:1);
+  S.club = (R.club || []).map(r => ({ _id:String(r[0]), date:String(r[1]), opp:String(r[2]||'').trim(), arm:String(r[3]||''), res: /^v|gagn/i.test(String(r[4]||'')) ? 'V' : /^d|perd/i.test(String(r[4]||'')) ? 'D' : '', note:String(r[5]||'') })).sort((a,b) => a.date<b.date?-1:1);
+  S.rivals = String(reg['Rivaux']||'').split(',').map(x => x.trim()).filter(Boolean);
+  S._v = (S._v||0) + 1;
   S.incomes = allInc.filter(r => !/^prévu/i.test(String(r[2]))).map(r => ({ _id:String(r[0]), date:String(r[1]), type:String(r[2]||'Contrat'), amount:+r[3]||0, account: accKey[r[4]] || 'desj', note:String(r[5]||'') })).filter(i => i.amount).sort((a,b) => a.date<b.date?-1:1);
 }
 function enqueue(op){ op.qid = uid('q'); outbox.push(op); lsSet(LS.outbox, outbox); rebuild(); scheduleRender(); flush(); }
@@ -467,31 +491,12 @@ function perfCard(p){
     ${p.wsi ? `<div class="small">Placements WS : ${money(p.wsi.cur)} <span style="color:var(--${p.wsi.delta>=0?'good':'bad'})">(${sign(p.wsi.delta)} depuis le ${dday(p.prev.date)})</span></div>` : ''}
   </section>`;
 }
-function evalBlock(block){
-  const t = TODAY(), ended = t > block.end, inB = d => block.days.includes(d);
-  const st = (ok, miss) => ok ? 'ok' : (miss ? 'miss' : 'open');
-  const nStr = S.workouts.filter(w => inB(w.date) && isStrength(w)).length;
-  const nCar = S.workouts.filter(w => inB(w.date) && isCardio(w)).length;
-  const env = block.days.reduce((a,d) => a + budgetFor(cfg(), d), 0);
-  const snapIn = snapsFull().filter(b => inB(b.date)).pop(); const perf = snapIn ? comparePerf(snapIn) : null;
-  const marks = block.days.map(d => S.days[d]); const nLog = marks.filter(r => r && r.smokeLogged).length;
-  const smoked = marks.some(r => r && r.smokeLogged && (r.cig || r.weed));
-  const weighed = S.body.some(b => inB(b.date));
-  const bixi = block.days.filter(d => S.days[d] && S.days[d].commute==='bixi').length;
-  const o = [
-    { key:'force', ic:'F', label:'2 séances de force', detail: nStr+' / 2 faites', state: st(nStr>=2, ended), pct: Math.min(1,nStr/2) },
-    { key:'cardio', ic:'C', label:'1 cardio (nage, corde ou mountain climber)', detail: nCar+' / 1' + (bixi ? ' · Bixi '+bixi+' j en bonus' : ''), state: st(nCar>=1, ended), pct: Math.min(1,nCar) },
-    { key:'money', ic:'$', label:'Argent : soldes à la prévision ou mieux', detail: perf ? 'Écart général '+(perf.net.gap>=0?'+':'')+money0(perf.net.gap)+' au '+dday(perf.cur.date)+' · dépenses estimées '+money0(Math.max(0,perf.spentEst))+' / '+money0(perf.budget) : 'Entre tes montants dans l’onglet Jour', state: perf ? (perf.net.state==='ok' ? 'ok' : 'miss') : (ended ? 'miss' : 'open'), pct: perf ? 1 : 0 },
-    { key:'checkin', ic:'⚖', label:'Pesée dans le bloc', detail: weighed ? 'faite ✓' : 'à faire', state: st(weighed, ended), pct: weighed ? 1 : 0 },
-  ];
-  return { o, score: o.filter(x => x.state==='ok').length, env, ended };
-}
 const stateLabel = { ok:'Atteint', open:'En cours', miss:'Manqué', na:'—' };
 
 // ===== Rendu =====
 let renderPending = false;
 function scheduleRender(){ if (renderPending) return; renderPending = true; requestAnimationFrame(() => { renderPending = false; render(); }); }
-function currentTab(){ const h = location.hash.replace('#',''); return ['jour','bloc','entrainement','argent','corps'].includes(h) ? h : 'jour'; }
+function currentTab(){ const h = location.hash.replace('#','').replace(/^bloc$/,'carriere'); return ['jour','carriere','entrainement','argent','corps'].includes(h) ? h : 'jour'; }
 let charts = [];
 function render(){
   const view = document.getElementById('view');
@@ -503,9 +508,9 @@ function render(){
   let html = statusBanner();
   if (!conn.url || !conn.token || (!S.cfg && sync.state==='err' && !raw)) html = setupView();
   else if (!S.cfg) html += '<div class="card muted">'+(sync.state==='sync'?'Chargement de ton Google Sheets…':'Aucune donnée reçue. Vérifie que le fichier a bien les onglets Réglages, Programme, etc.')+'</div>';
-  else html += ({ jour:viewJour, bloc:viewBloc, entrainement:viewTrain, argent:viewMoney, corps:viewBody }[tab])();
+  else html += ({ jour:viewJour, carriere:viewCareer, entrainement:viewTrain, argent:viewMoney, corps:viewBody }[tab])();
   view.innerHTML = html;
-  if (S.cfg) ({ jour:afterJour, bloc:afterBloc, entrainement:afterTrain, argent:afterMoney, corps:afterBody }[tab] || (()=>{}))();
+  if (S.cfg) ({ jour:afterJour, carriere:afterCareer, entrainement:afterTrain, argent:afterMoney, corps:afterBody }[tab] || (()=>{}))();
 }
 function statusBanner(){
   if (!conn.url || !conn.token) return '';
@@ -520,40 +525,257 @@ function setupView(){
   ${sync.state==='err'?`<div class="banner miss small">Échec : ${esc(sync.err)}. Vérifie l’URL, le code, et que le déploiement est « Tout le monde ».</div>`:''}</section>`;
 }
 
-// ---- Bloc ----
 let dayCursor = null;
-function viewBloc(){
-  const t = TODAY(), c = cfg(), bl = blockOf(c.blockAnchor, t), ev = evalBlock(bl);
-  const left = diffDays(t, bl.end);
-  const next = nextSessionKind(), P = S.program, ph = phaseNow();
-  const sess = P && P.sessions[next];
-  let h = `<header class="top"><div><div class="muted small">Bloc ${bl.k+1} · ${dshort(bl.start)} → ${dshort(bl.end)}</div><h1>${left===0?'Dernier jour du bloc':left+1+' jours restants'}</h1></div><span class="pill ${ev.score>=3?'ok':ev.score>=2?'open':'na'}">${ev.score} / 4</span></header>`;
-  h += `<section class="card" aria-label="Objectifs du bloc">${ev.o.map(o => `
-    <div class="obj"><div class="ic ${o.state}">${o.ic}</div>
-      <div><div style="font-weight:600">${esc(o.label)}</div><div class="muted small">${esc(o.detail)}</div><div class="bar" style="margin-top:6px"><i style="width:${Math.round(o.pct*100)}%"></i></div></div>
-      <span class="pill ${o.state}">${stateLabel[o.state]}</span></div>`).join('')}</section>`;
-  if (sess) h += `<section class="card"><div class="row between"><div><div class="muted small">Prochaine séance · phase ${ph?ph.idx:1} ${ph?esc(ph.name):''}</div><h3>${next} — ${esc(sess.name)}</h3></div><a class="btn ghost" href="#entrainement">Voir</a></div>
-    <div class="muted small">${ph?ph.sets+' séries · effort '+esc(ph.effort):''} · ${sess.exercises.filter(e => (e.minPhase||1) <= (ph?ph.idx:1)).map(e=>esc(e.name)).join(' · ')}</div></section>`;
-  const pj = runProjection({ days: 60 });
-  if (pj){
-    const np = nextPayAfter(c, addDays(t,-1)) ; const row = pj.rows.find(r => r.date===np);
-    const b = latestBal(); const w0 = pj.warns[0];
-    h += `<section class="card"><div class="row between"><h2>Argent en bref</h2><a class="btn ghost" href="#argent">Détails</a></div>
-      <div class="tiles"><div class="tile"><span class="lab">Desjardins</span><b class="${b.desj<0?'kpi-neg':''}">${money(b.desj)}</b></div><div class="tile"><span class="lab">Capital One</span><b>${money(b.capone)}</b></div><div class="tile"><span class="lab">Prochaine paye</span><b>${np?dday(np):'—'}</b></div></div>
-      ${(() => { const n2 = pj.rows.find(r => r.payAmt > 0); return n2 ? `<div class="small">Prochain paiement de carte prévu : <b>${money(n2.payAmt)}</b> le ${dday(n2.date)}</div>` : ''; })()}
-      ${false ? `<div class="small">À la paye du ${dday(np)} : payer <b>${money(row.payAmt)}</b> sur la carte.</div>` : ''}
-      ${w0 ? warnHtml(w0, pj) : ''}</section>`;
-  }
-  const hist = []; for (let k = Math.max(0, bl.k-9); k < bl.k; k++){ const b = blockOf(c.blockAnchor, addDays(c.blockAnchor, 3*k)); hist.push({ k, ev: evalBlock(b) }); }
-  if (hist.length) h += `<section class="card"><h2>Blocs précédents</h2><div class="dots">${hist.map(x => `<div class="dot ${x.ev.score>=3?'ok':x.ev.score>=2?'open':'miss'}" title="Bloc ${x.k+1}">${x.ev.score}/4</div>`).join('')}</div></section>`;
+// ---- Carrière : fiche de personnage, match de la semaine, club, stats ----
+const CATS = [
+  { k:'force', label:'Force', ic:'F' },
+  { k:'tendons', label:'Tendons', ic:'T' },
+  { k:'cardio', label:'Cardio', ic:'C' },
+  { k:'table', label:'Table', ic:'✊' },
+  { k:'finances', label:'Finances', ic:'$' },
+  { k:'corps', label:'Corps', ic:'⚖' },
+];
+const CATCOL = { force:'--accent', tendons:'--warn', cardio:'--good', table:'--bad', finances:'--ink', corps:'--muted', match:'--accent' };
+const wkStart = d => addDays(d, -((parseD(d).getDay()+6)%7));
+const exCat = e => (AW_EX.test(e.name) || e.kind==='band' || e.kind==='bandhold') ? 'tendons' : 'force';
+const needFor = L => 150 + 50*L;               // XP pour passer du niveau L à L+1
+function levelOf(xp){ let L = 1, left = xp; while (left >= needFor(L)){ left -= needFor(L); L++; } return { L, into:left, need:needFor(L) }; }
+const catLevel = xp => { const L = Math.floor(Math.sqrt(xp/40)) + 1, lo = 40*(L-1)*(L-1), hi = 40*L*L; return { L, pct:(xp-lo)/(hi-lo) }; };
+const clubOK = () => !raw || Array.isArray(raw.club);
+const isClubDay = d => (S.club||[]).some(x => x.date===d);
+
+function setsOf(w){ return (w.exercises||[]).filter(e => e.kind!=='cardio').reduce((a,e) => a + (e.sets||[]).length, 0); }
+function cardioMin(w){ return (w.cardio ? (w.cardio.min||0) : 0) + (w.exercises||[]).filter(e => e.kind==='cardio').reduce((a,e) => a + (e.min||0), 0); }
+
+// Records personnels, dans l'ordre chronologique (la première fois sert de point de départ, pas de record).
+function prEvents(){
+  const best = {}, out = [];
+  S.workouts.forEach(w => (w.exercises||[]).forEach(e => {
+    if (e.kind==='cardio' || e.kind==='skill') return;
+    (e.sets||[]).forEach(s => {
+      let key = e.name, val = null, txt = '';
+      if (e.kind==='reps' && s.w!=null){ val = s.w*1000 + (s.r||0); txt = fnum(s.w)+' lb × '+(s.r||0); }
+      else if (e.kind==='bw' && s.r!=null){ val = s.r; txt = s.r+' reps'; }
+      else if (e.kind==='band' && s.band){ val = (BAND_ORDER.indexOf(s.band)+1)*1000 + (s.r||0); txt = 'bande '+s.band+' × '+(s.r||0); }
+      else if ((e.kind==='bandhold' || e.kind==='time') && s.t!=null){ key = e.name+(s.band?' · '+s.band:''); val = s.t; txt = s.t+' s'+(s.band?' (bande '+s.band+')':''); }
+      if (val==null) return;
+      if (best[key]==null){ best[key] = val; return; }
+      if (val > best[key]){ best[key] = val; const last = out[out.length-1];
+        if (last && last.date===w.date && last.key===key) last.txt = txt; else out.push({ date:w.date, key, name:e.name, txt, cat:exCat(e) }); }
+    });
+  }));
+  return out;
+}
+
+// Toutes les sources d'XP, datées. Une seule fonction pour que la fiche, la semaine et les badges disent la même chose.
+function xpEvents(){
+  if (xpCache && xpCache.v === S._v && xpCache.t === TODAY()) return xpCache.ev;
+  const ev = [], add = (date, cat, xp, label) => { if (xp > 0) ev.push({ date, cat, xp:Math.round(xp), label }); };
+  S.workouts.forEach(w => {
+    if (isStrength(w)){ add(w.date, 'force', 30, 'Séance '+w.kind);
+      (w.exercises||[]).forEach(e => { if (e.kind!=='cardio') add(w.date, exCat(e), 3*(e.sets||[]).length, e.name); }); }
+  });
+  const cm = {}; S.workouts.forEach(w => { const m = cardioMin(w); if (m) cm[w.date] = (cm[w.date]||0) + m; });
+  Object.keys(cm).forEach(d => add(d, 'cardio', Math.min(60, cm[d]), cm[d]+' min de cardio'));
+  prEvents().forEach(p => add(p.date, p.cat, 25, 'Record : '+p.name+' '+p.txt));
+  const nights = {}; (S.club||[]).forEach(x => { (nights[x.date] = nights[x.date] || []).push(x); });
+  const beatenBy = new Set(), rivals = new Set((S.rivals||[]).map(n => n.toLowerCase()));
+  Object.keys(nights).sort().forEach(d => { add(d, 'table', 30, 'Pratique au club');
+    nights[d].forEach(x => { if (!x.opp || !x.res) return; const o = x.opp.toLowerCase();
+      if (x.res==='V'){ add(d, 'table', 10, 'Gagné contre '+x.opp); if (rivals.has(o)) add(d, 'table', 25, 'Rival battu : '+x.opp); if (beatenBy.has(o)){ add(d, 'table', 30, 'Revanche sur '+x.opp); beatenBy.delete(o); } }
+      else { add(d, 'table', 4, 'Tirage contre '+x.opp); beatenBy.add(o); } }); });
+  const snaps = snapsFull(), seen = new Set();
+  snaps.forEach((s, i) => { if (!seen.has(s.date)){ seen.add(s.date); add(s.date, 'finances', 5, 'Soldes entrés'); }
+    const p = snaps[i-1]; if (p && s.capone < p.capone) add(s.date, 'finances', (p.capone - s.capone)/10, 'Carte : −'+money0(p.capone - s.capone)); });
+  const perfDays = new Set(); snaps.forEach(s => { if (perfDays.has(s.date)) return; const pf = comparePerf(s); if (pf && pf.net.state==='ok'){ perfDays.add(s.date); add(s.date, 'finances', 30, 'Soldes à la prévision ou mieux'); } });
+  let low = null; S.body.forEach(b => { add(b.date, 'corps', 10, 'Pesée');
+    if (low!=null && b.weight < low) add(b.date, 'corps', 15*(low - b.weight), 'Nouveau plus bas : '+fnum(b.weight)+' lb'); low = low==null ? b.weight : Math.min(low, b.weight); });
+  weeksPlayed().forEach(m => { if (m.done) add(m.end, 'match', m.res==='V' ? 100 : m.res==='N' ? 40 : 0, 'Match de la semaine : '+(m.res==='V'?'victoire':m.res==='N'?'nul':'défaite')+' '+m.score); });
+  ev.sort((a,b) => a.date < b.date ? -1 : 1);
+  xpCache = { v:S._v, t:TODAY(), ev }; return ev;
+}
+let xpCache = null;
+
+// Le match d'une semaine (lun-dim) contre la semaine précédente.
+function weekStats(start, upto){
+  const end = addDays(start, 6), lim = upto && upto < end ? upto : end, inW = d => d >= start && d <= lim;
+  const ws = S.workouts.filter(w => inW(w.date));
+  const club = (S.club||[]).filter(x => inW(x.date));
+  const bodies = S.body.filter(b => inW(b.date));
+  const snap = snapsFull().filter(s => inW(s.date)).pop();
+  return { start, end, sets: ws.filter(isStrength).reduce((a,w) => a + setsOf(w), 0), sessions: ws.filter(isStrength).length,
+    cardio: ws.reduce((a,w) => a + cardioMin(w), 0), wins: club.filter(x => x.res==='V').length, pulls: club.filter(x => x.res).length, nights: new Set(club.map(x => x.date)).size,
+    weight: bodies.length ? bodies.reduce((a,b) => a + b.weight, 0)/bodies.length : null, perf: snap ? comparePerf(snap) : null };
+}
+function lastWeightBefore(d){ const b = S.body.filter(x => x.date < d); return b.length ? b[b.length-1].weight : null; }
+function matchOf(start){
+  const t = TODAY(), me = weekStats(start, t), them = weekStats(addDays(start,-7));
+  const cmp = (a, b) => a > b ? 'V' : a < b ? 'D' : 'N';
+  const rounds = [];
+  rounds.push({ k:'force', label:'Force', me: me.sets+' séries', them: them.sets+' séries', res: me.sets||them.sets ? cmp(me.sets, them.sets) : 'N', hint: me.sessions+' séance'+(me.sessions>1?'s':'') });
+  rounds.push({ k:'cardio', label:'Cardio', me: me.cardio+' min', them: them.cardio+' min', res: me.cardio||them.cardio ? cmp(me.cardio, them.cardio) : 'N' });
+  rounds.push({ k:'table', label:'Table', me: me.wins+' V'+(me.pulls?' / '+me.pulls:''), them: them.wins+' V'+(them.pulls?' / '+them.pulls:''), res: me.wins||them.wins ? cmp(me.wins, them.wins) : (me.nights > them.nights ? 'V' : me.nights < them.nights ? 'D' : 'N'), hint: me.nights ? me.nights+' soir'+(me.nights>1?'s':'')+' au club' : '' });
+  const g = me.perf && me.perf.net;
+  rounds.push({ k:'finances', label:'Argent', me: g ? (g.gap>=0?'+':'−')+money0(Math.abs(g.gap)).replace('-','') : 'pas de soldes', them:'la prévision', res: g ? (g.state==='ok' ? 'V' : 'D') : 'N', hint: g ? 'au '+dday(me.perf.cur.date) : 'entre tes soldes pour jouer ce round' });
+  const ref = them.weight!=null ? them.weight : lastWeightBefore(start);
+  rounds.push({ k:'corps', label:'Poids', me: me.weight!=null ? fnum(me.weight)+' lb' : 'pas de pesée', them: ref!=null ? fnum(ref)+' lb' : '—', res: me.weight==null || ref==null ? 'N' : me.weight < ref - 0.2 ? 'V' : me.weight > ref + 0.2 ? 'D' : 'N', hint: me.weight==null ? 'pèse-toi pour jouer ce round' : 'moyenne de la semaine' });
+  const V = rounds.filter(r => r.res==='V').length, D = rounds.filter(r => r.res==='D').length;
+  return { start, end: me.end, done: t > me.end, rounds, V, D, N: rounds.length - V - D, res: V > D ? 'V' : V < D ? 'D' : 'N', score: V+'-'+D };
+}
+function weeksPlayed(){
+  const first = [cfg().trainingStart, S.workouts[0] && S.workouts[0].date].filter(Boolean).sort()[0] || TODAY();
+  const out = []; for (let s = wkStart(first); s <= TODAY(); s = addDays(s, 7)) out.push(matchOf(s));
+  return out;
+}
+
+// Badges : calculés à partir des données, avec la date où ils ont été gagnés.
+function badges(){
+  const B = [], firstAt = (list, n) => list.length >= n ? list[n-1] : null;
+  const str = S.workouts.filter(isStrength).map(w => w.date);
+  [[1,'Le retour','1re séance de force'],[10,'Habitué','10 séances de force'],[25,'Assidu','25 séances'],[50,'Machine','50 séances'],[100,'Centurion','100 séances']]
+    .forEach(([n,name,how]) => B.push({ name, how, date: firstAt(str, n) }));
+  let tot = 0; const cMarks = {}; S.workouts.forEach(w => { tot += cardioMin(w); [100,500,1000,2500].forEach(m => { if (tot >= m && !cMarks[m]) cMarks[m] = w.date; }); });
+  [[100,'Souffle court'],[500,'Endurant'],[1000,'Poumons d’acier'],[2500,'Nageur de fond']].forEach(([m,name]) => B.push({ name, how: m+' min de cardio au total', date: cMarks[m] || null }));
+  const nights = Array.from(new Set((S.club||[]).map(x => x.date))).sort();
+  B.push({ name:'Titan', how:'1er soir au club', date: firstAt(nights, 1) }, { name:'Pilier du club', how:'10 soirs au club', date: firstAt(nights, 10) });
+  const wins = (S.club||[]).filter(x => x.res==='V').map(x => x.date).sort();
+  B.push({ name:'Première victoire', how:'gagner un tirage au club', date: firstAt(wins, 1) }, { name:'Tireur', how:'25 tirages gagnés', date: firstAt(wins, 25) });
+  const xe = xpEvents();
+  const firstEv = re => { const e = xe.find(x => re.test(x.label)); return e ? e.date : null; };
+  B.push({ name:'Revanche', how:'battre quelqu’un qui t’avait battu', date: firstEv(/^Revanche/) });
+  B.push({ name:'Tueur de boss', how:'battre un de tes rivaux ★', date: firstEv(/^Rival battu/) });
+  const both = nights.find(d => { const w = (S.club||[]).filter(x => x.date===d && x.res==='V'); return w.some(x => x.arm==='Droite') && w.some(x => x.arm==='Gauche'); });
+  B.push({ name:'Ambidextre', how:'gagner des deux bras le même soir', date: both || null });
+  const prs = prEvents(); B.push({ name:'Record battu', how:'battre un record personnel', date: prs[0] ? prs[0].date : null }, { name:'Collectionneur', how:'10 records personnels', date: prs[9] ? prs[9].date : null });
+  const wk = weeksPlayed().filter(m => m.done); let run = 0, run3 = null; wk.forEach(m => { run = m.res==='V' ? run+1 : 0; if (run >= 3 && !run3) run3 = m.end; });
+  const wv = wk.find(m => m.res==='V'), perfect = wk.find(m => m.V===5);
+  B.push({ name:'Victoire', how:'gagner un match de la semaine', date: wv ? wv.end : null }, { name:'En feu', how:'3 semaines gagnées de suite', date: run3 }, { name:'Semaine parfaite', how:'gagner les 5 rounds', date: perfect ? perfect.end : null });
+  B.push({ name:'Dans le plan', how:'des soldes à la prévision ou mieux', date: firstEv(/^Soldes à la prévision/) });
+  const snaps = snapsFull(); let maxC = null; const cMk = {};
+  snaps.forEach(s => { maxC = maxC==null ? s.capone : Math.max(maxC, s.capone); [500,1000,2500].forEach(m => { if (maxC - s.capone >= m && !cMk[m]) cMk[m] = s.date; }); if (s.capone <= 0 && !cMk.z) cMk.z = s.date; });
+  B.push({ name:'Égratignure', how:'Capital One −500 $ depuis son sommet', date: cMk[500]||null }, { name:'Coup dur', how:'Capital One −1 000 $', date: cMk[1000]||null }, { name:'K.-O. technique', how:'Capital One −2 500 $', date: cMk[2500]||null }, { name:'Carte à zéro', how:'Capital One à 0 $', date: cMk.z||null });
+  const bd = S.body; let maxW = null; const wMk = {}; bd.forEach(b => { maxW = maxW==null ? b.weight : Math.max(maxW, b.weight); [5,10,20].forEach(m => { if (maxW - b.weight >= m && !wMk[m]) wMk[m] = b.date; }); });
+  B.push({ name:'−5 lb', how:'5 lb de moins que ton plus haut', date: wMk[5]||null }, { name:'−10 lb', how:'10 lb de moins', date: wMk[10]||null }, { name:'−20 lb', how:'20 lb de moins', date: wMk[20]||null });
+  return B;
+}
+
+function clubRecord(name){
+  const L = (S.club||[]).filter(x => x.opp && x.opp.toLowerCase()===name.toLowerCase() && x.res);
+  const by = arm => { const l = L.filter(x => x.arm===arm); return { V: l.filter(x => x.res==='V').length, D: l.filter(x => x.res==='D').length }; };
+  return { n:L.length, V: L.filter(x => x.res==='V').length, D: L.filter(x => x.res==='D').length, R: by('Droite'), G: by('Gauche'), last: L.slice(-6), lastDate: L.length ? L[L.length-1].date : null };
+}
+function opponents(){ const m = new Map(); (S.club||[]).forEach(x => { if (x.opp) m.set(x.opp.toLowerCase(), x.opp); }); (S.rivals||[]).forEach(n => m.set(n.toLowerCase(), n)); return Array.from(m.values()); }
+const isRival = n => (S.rivals||[]).some(r => r.toLowerCase()===String(n).toLowerCase());
+const resDot = r => `<span class="rdot ${r==='V'?'ok':r==='D'?'miss':'na'}">${r==='V'?'V':r==='D'?'D':'='}</span>`;
+
+function viewCareer(){
+  const t = TODAY(), ev = xpEvents(), total = ev.reduce((a,e) => a + e.xp, 0), lv = levelOf(total);
+  const byCat = {}; CATS.forEach(c => byCat[c.k] = 0); ev.forEach(e => { if (byCat[e.cat]!=null) byCat[e.cat] += e.xp; });
+  const wkXp = ev.filter(e => e.date >= wkStart(t)).reduce((a,e) => a + e.xp, 0);
+  const weeks = weeksPlayed(), cur = weeks[weeks.length-1], done = weeks.filter(m => m.done);
+  const rec = { V: done.filter(m => m.res==='V').length, D: done.filter(m => m.res==='D').length, N: done.filter(m => m.res==='N').length };
+  let streak = 0; for (let i = done.length-1; i >= 0 && done[i].res==='V'; i--) streak++;
+  let h = `<header class="top"><div><div class="muted small">Montreal Titan Arms · fiche ${rec.V}-${rec.D}-${rec.N}${streak>1?' · '+streak+' victoires de suite':''}</div><h1>Carrière</h1></div><span class="lvl" aria-label="Niveau ${lv.L}">Niv. ${lv.L}</span></header>`;
+  // Fiche
+  h += `<section class="card" aria-label="Fiche de personnage"><div class="row between"><h2>Gred</h2><span class="small muted num">${fnum(total,0)} XP · +${fnum(wkXp,0)} cette semaine</span></div>
+    <div class="bar big" title="Vers le niveau ${lv.L+1}"><i style="width:${Math.round(lv.into/lv.need*100)}%"></i></div><div class="small muted">${fnum(lv.need-lv.into,0)} XP avant le niveau ${lv.L+1}</div>
+    <div class="stats">${CATS.map(c => { const cl = catLevel(byCat[c.k]); return `<div class="stat"><div class="row between"><b>${c.label}</b><span class="num">${cl.L}</span></div><div class="bar"><i style="width:${Math.round(cl.pct*100)}%;background:var(${CATCOL[c.k]})"></i></div></div>`; }).join('')}</div>
+    <details><summary class="small">Comment gagner de l’XP</summary><div class="small muted" style="margin-top:6px">Séance de force +30 et +3 par série · record personnel +25 · cardio +1 par minute (max 60/jour) · soir au club +30, tirage gagné +10, perdu +4, rival battu +25, revanche +30 · soldes entrés +5, à la prévision ou mieux +30, +1 par 10 $ remboursés sur la carte · pesée +10, +15 par lb sous ton plus bas · match de la semaine gagné +100, nul +40.</div></details></section>`;
+  // Match de la semaine
+  h += `<section class="card" aria-label="Match de la semaine"><div class="muted small">Semaine du ${dday(cur.start)} au ${dday(cur.end)} · ${cur.done?'terminé':'en cours, contre ta semaine passée au complet'}</div><div class="row between"><h2>Toi vs toi</h2><span class="pill ${cur.res==='V'?'ok':cur.res==='D'?'miss':'open'}">${cur.done?({V:'Victoire',D:'Défaite',N:'Nul'})[cur.res]+' ':''}${cur.score}</span></div>
+    ${cur.rounds.map((r,i) => `<div class="round"><span class="rn">R${i+1}</span><div><b>${r.label}</b>${r.hint?` <span class="muted small">${esc(r.hint)}</span>`:''}<div class="small num">${esc(r.me)} <span class="muted">vs ${esc(r.them)}</span></div></div>${resDot(r.res)}</div>`).join('')}
+    ${done.length ? `<div class="small muted" style="margin-top:8px">Semaines précédentes</div><div class="dots">${done.slice(-12).map(m => `<div class="dot ${m.res==='V'?'ok':m.res==='D'?'miss':'open'}" title="Semaine du ${dday(m.start)}">${m.score}</div>`).join('')}</div>` : ''}</section>`;
+  // Boss
+  const snaps = snapsFull(), b = latestBal();
+  const maxC = snaps.filter(s => s.date >= addDays(cfg().trainingStart, -60)).reduce((a,s) => Math.max(a, s.capone), b.capone || 0);
+  const riv = (S.rivals||[]);
+  h += `<section class="card" aria-label="Boss"><h2>Boss</h2>
+    ${b.capone!=null ? `<div class="boss"><div class="row between"><b>Carte Capital One</b><span class="small num">${money0(Math.max(0,b.capone))} PV</span></div><div class="bar hp"><i style="width:${maxC ? Math.max(0, Math.min(100, b.capone/maxC*100)) : 0}%"></i></div><div class="small muted">${b.capone <= 0 ? 'Vaincue !' : 'Sommet '+money0(maxC)+' · déjà '+money0(Math.max(0,maxC - b.capone))+' de dégâts'}${cfg().carteZero ? ' · K.-O. visé le '+dday(cfg().carteZero) : ''}</div></div>` : ''}
+    ${cfg().goalWeight && S.body.length ? (() => { const B = S.body, top = Math.max(...B.map(x => x.weight)), now = B[B.length-1].weight, g = cfg().goalWeight; return `<div class="boss"><div class="row between"><b>Poids visé ${fnum(g)} lb</b><span class="small num">${fnum(Math.max(0, now-g))} lb</span></div><div class="bar hp"><i style="width:${top>g ? Math.max(0, Math.min(100,(now-g)/(top-g)*100)) : 0}%"></i></div></div>`; })() : ''}
+    ${riv.map(n => { const r = clubRecord(n), pct = r.n ? r.V/r.n : 0; return `<div class="boss"><div class="row between"><b>★ ${esc(n)}</b><span class="small num">${r.V}-${r.D}</span></div><div class="bar"><i style="width:${Math.round(pct*100)}%;background:var(--good)"></i></div><div class="small muted">${r.n ? 'Droite '+r.R.V+'-'+r.R.D+' · gauche '+r.G.V+'-'+r.G.D+' · ' : 'Pas encore affronté · '}${r.last.map(x => resDot(x.res)).join('')}</div></div>`; }).join('')}
+    ${!riv.length ? '<div class="small muted">Ajoute des rivaux : touche ☆ à côté d’un nom dans « Club » plus bas.</div>' : ''}</section>`;
+  // Club
+  const opps = opponents().map(n => ({ n, r: clubRecord(n) })).sort((a,b) => (isRival(b.n)-isRival(a.n)) || (b.r.lastDate||'').localeCompare(a.r.lastDate||''));
+  const nightsAll = Array.from(new Set((S.club||[]).map(x => x.date))).sort().reverse();
+  h += `<section class="card" aria-label="Club"><div class="row between"><h2>Club</h2><span class="small muted">${nightsAll.length} soir${nightsAll.length>1?'s':''} · ${(S.club||[]).filter(x => x.res==='V').length}-${(S.club||[]).filter(x => x.res==='D').length}</span></div>
+    ${!clubOK() ? '<div class="banner miss small">Pour enregistrer le club, colle le nouveau Code.gs dans Apps Script (Gérer les déploiements → crayon → Nouvelle version).</div>' : ''}
+    ${opps.length ? opps.map(o => `<div class="obj"><button class="ghost star" data-act="rival" data-v="${esc(o.n)}" aria-pressed="${isRival(o.n)}" aria-label="${isRival(o.n)?'Retirer des rivaux':'Ajouter aux rivaux'}">${isRival(o.n)?'★':'☆'}</button><div><b>${esc(o.n)}</b> <span class="small num">${o.r.V}-${o.r.D}</span><div class="small muted">${o.r.n ? 'D '+o.r.R.V+'-'+o.r.R.D+' · G '+o.r.G.V+'-'+o.r.G.D+(o.r.lastDate?' · '+dday(o.r.lastDate):'') : '—'}</div></div><div>${o.r.last.slice(-4).map(x => resDot(x.res)).join('')}</div></div>`).join('') : '<div class="small muted">Rien encore. Après une pratique : onglet <a href="#jour">Jour</a> → Club, puis le nom de chaque adversaire et qui a gagné.</div>'}</section>`;
+  // Stats
+  const tot = { sess: S.workouts.filter(isStrength).length, sets: S.workouts.filter(isStrength).reduce((a,w) => a + setsOf(w), 0), cardio: S.workouts.reduce((a,w) => a + cardioMin(w), 0), prs: prEvents().length };
+  h += `<section class="card" aria-label="Statistiques"><h2>Stats</h2>
+    <div class="tiles"><div class="tile"><span class="lab">Séances</span><b>${tot.sess}</b><span class="small muted">${tot.sets} séries</span></div><div class="tile"><span class="lab">Cardio</span><b>${fnum(tot.cardio,0)} min</b></div><div class="tile"><span class="lab">Club</span><b>${nightsAll.length}</b><span class="small muted">soirs</span></div><div class="tile"><span class="lab">Records</span><b>${tot.prs}</b></div></div>
+    <h3>12 dernières semaines</h3>${calendarHtml()}
+    <h3>XP par semaine</h3><div class="chart" style="height:200px"><canvas id="cXp" aria-label="XP par semaine et par catégorie"></canvas></div>
+    ${(() => { const pr = prEvents().slice(-5).reverse(); return pr.length ? `<h3>Derniers records</h3>${pr.map(p => `<div class="histitem"><div class="row between"><b>${esc(p.name)}</b><span class="small muted">${dday(p.date)}</span></div><div class="small">${esc(p.txt)}</div></div>`).join('')}` : ''; })()}</section>`;
+  // Badges
+  const bg = badges(), got = bg.filter(x => x.date);
+  h += `<section class="card" aria-label="Badges"><div class="row between"><h2>Badges</h2><span class="small muted">${got.length} / ${bg.length}</span></div>
+    <div class="badges">${bg.slice().sort((a,b) => (!!b.date - !!a.date) || String(b.date||'').localeCompare(String(a.date||''))).map(x => `<div class="badge ${x.date?'got':''}"><b>${esc(x.name)}</b><span>${x.date ? dday(x.date) : esc(x.how)}</span></div>`).join('')}</div></section>`;
+  // Journal d'XP
+  h += `<section class="card"><details><summary><b>Journal d’XP</b> <span class="small muted">les 25 derniers gains</span></summary>${ev.slice(-25).reverse().map(e => `<div class="row between small" style="padding:4px 0;border-top:1px solid var(--line)"><span>${dday(e.date)} · ${esc(e.label)}</span><b class="num">+${e.xp}</b></div>`).join('')}</details></section>`;
   return h;
 }
-function afterBloc(){}
+function calendarHtml(){
+  const t = TODAY(), s0 = addDays(wkStart(t), -77), cells = [];
+  for (let i = 0; i < 84; i++){ const d = addDays(s0, i), ws = S.workouts.filter(w => w.date===d);
+    const k = d > t ? 'fut' : isClubDay(d) ? 'club' : ws.some(isStrength) ? 'gym' : ws.some(w => cardioMin(w) > 0) ? 'car' : ws.some(w => w.kind==='repos') ? 'rep' : 'none';
+    cells.push(`<i class="cal-${k}" title="${dday(d)}"></i>`); }
+  return `<div class="cal" role="img" aria-label="Calendrier des 12 dernières semaines">${cells.join('')}</div>
+    <div class="row small muted" style="gap:12px;margin-top:6px"><span><i class="lg cal-gym"></i>Gym</span><span><i class="lg cal-club"></i>Club</span><span><i class="lg cal-car"></i>Cardio</span><span><i class="lg cal-rep"></i>Repos</span></div>`;
+}
+function afterCareer(){
+  const cv = document.getElementById('cXp'); if (!cv || typeof Chart==='undefined') return;
+  const t = TODAY(), s0 = addDays(wkStart(t), -77), labels = [], idx = {};
+  for (let i = 0; i < 12; i++){ const s = addDays(s0, 7*i); idx[s] = i; labels.push(dday(s)); }
+  const cats = CATS.map(c => c.k).concat('match'), data = {}; cats.forEach(k => data[k] = new Array(12).fill(0));
+  xpEvents().forEach(e => { const i = idx[wkStart(e.date)]; if (i!=null && data[e.cat]) data[e.cat][i] += e.xp; });
+  const lab = Object.assign({ match:'Match' }, Object.fromEntries(CATS.map(c => [c.k, c.label])));
+  charts.push(new Chart(cv, { type:'bar', data:{ labels, datasets: cats.map(k => ({ label: lab[k], data: data[k], backgroundColor: css(CATCOL[k]), borderWidth:0, borderRadius:2 })) },
+    options:{ responsive:true, maintainAspectRatio:false, animation:false, scales:{ x:{ stacked:true, ticks:{ color:css('--muted'), maxRotation:0, autoSkip:true, maxTicksLimit:6 }, grid:{ display:false } }, y:{ stacked:true, ticks:{ color:css('--muted') }, grid:{ color:css('--line') } } },
+      plugins:{ legend:{ position:'bottom', labels:{ color:css('--ink'), boxWidth:10, font:{ size:11 } } } } } }));
+}
+
+// Saisie du club (depuis Jour → Club)
+function openClub(date){
+  const d = date || dayCursor || TODAY(), st = { opp:'', arm:'Droite' };
+  const draw = el => {
+    const tonight = (S.club||[]).filter(x => x.date===d), names = opponents();
+    el.innerHTML = `<div class="muted small">${esc(dshort(d))} · Montreal Titan Arms. Un tirage = une ligne : nom, bras, qui gagne.</div>
+      ${!clubOK() ? '<div class="banner miss small">Le script doit être mis à jour (nouveau Code.gs) avant de pouvoir enregistrer le club.</div>' : ''}
+      <label class="f" for="kOpp">Adversaire<input id="kOpp" list="kOppList" autocomplete="off" value="${esc(st.opp)}" placeholder="Nom"></label>
+      <datalist id="kOppList">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+      ${names.length ? `<div class="row">${names.slice(0,8).map(n => `<button class="seg" data-k="opp" data-v="${esc(n)}" aria-pressed="${st.opp.toLowerCase()===n.toLowerCase()}">${isRival(n)?'★ ':''}${esc(n)}</button>`).join('')}</div>` : ''}
+      <div class="row"><button class="seg" data-k="arm" data-v="Droite" aria-pressed="${st.arm==='Droite'}">Bras droit</button><button class="seg" data-k="arm" data-v="Gauche" aria-pressed="${st.arm==='Gauche'}">Bras gauche</button></div>
+      <div class="grid2"><button class="primary" data-k="res" data-v="V">J’ai gagné</button><button data-k="res" data-v="D">Il a gagné</button></div>
+      ${tonight.length ? `<h3>Ce soir-là</h3>${tonight.map(x => `<div class="obj">${x.res ? resDot(x.res) : '<span class="rdot na">·</span>'}<div>${x.opp ? `<b>${esc(x.opp)}</b> <span class="small muted">${esc(x.arm||'')}</span>` : '<span class="small">Présent au club</span>'}</div><button class="ghost" data-k="del" data-id="${esc(x._id)}" aria-label="Retirer">×</button></div>`).join('')}`
+        : `<button class="ghost" data-k="present">J’y suis allé sans noter de tirages</button>`}`;
+  };
+  openSheet('Club', '', el => {
+    draw(el);
+    el.oninput = e => { if (e.target.id==='kOpp') st.opp = e.target.value; };
+    el.onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; const a = b.dataset.k;
+      if (a!=='opp' && a!=='arm' && !clubOK()){ toast('Mets d’abord le script à jour (nouveau Code.gs).'); return; }
+      if (a==='opp') st.opp = b.dataset.v;
+      if (a==='arm') st.arm = b.dataset.v;
+      if (a==='res'){ const n = st.opp.trim(); if (!n){ toast('Écris le nom de l’adversaire.'); el.querySelector('#kOpp').focus(); return; }
+        const known = opponents().find(x => x.toLowerCase()===n.toLowerCase()) || n;
+        enqueue({ t:'aw', id:uid('K'), date:d, opp:known, arm:st.arm, res:b.dataset.v, note:'' }); st.opp = known;
+        toast((b.dataset.v==='V' ? 'Victoire' : 'Défaite')+' contre '+known+' ('+st.arm.toLowerCase()+').'); }
+      if (a==='present') enqueue({ t:'aw', id:uid('K'), date:d, opp:'', arm:'', res:'', note:'Présent' });
+      if (a==='del') enqueue({ t:'delAw', id:b.dataset.id });
+      draw(el); };
+  });
+}
+function toggleRival(name){
+  if (!S.cfg) return; const L = (S.rivals||[]).slice(), i = L.findIndex(r => r.toLowerCase()===name.toLowerCase());
+  if (i >= 0) L.splice(i, 1); else L.push(name);
+  enqueue({ t:'settings', values:{ Rivaux: L.join(', ') } });
+}
 
 // ---- Jour (s'ouvre en premier) ----
 let jd = { d:null, v:{} }, lastSave = null;
 function viewJour(){
-  const t = TODAY(), d = dayCursor || t, c = cfg(), bl = blockOf(c.blockAnchor, d);
+  const t = TODAY(), d = dayCursor || t, c = cfg();
   const b = latestBal(), f = v => v==null ? '' : String(v).replace('.',',');
   const todays = S.workouts.filter(w => w.date===d), P = S.program;
   const snapToday = snapsFull().filter(x => x.date===d).pop();
@@ -565,14 +787,15 @@ function viewJour(){
     sugFrom = prevSnap.date; for (let x = addDays(prevSnap.date,1); x <= d; x = addDays(x,1)) sugSpent += budgetFor(c, x); }
   const val = (id, def) => (jd.d===d && jd.v[id]!=null) ? jd.v[id] : def;
   const inp = (id, def, extra) => `<input id="${id}" data-j="1" data-orig="${esc(def)}" inputmode="decimal" value="${esc(val(id, def))}" ${extra||''}>`;
-  let h = `<header class="top"><div><div class="muted small">Bloc ${bl.k+1} · jour ${diffDays(bl.start,d)+1} sur 3</div><div class="row" style="gap:4px"><button class="ghost" data-act="dayPrev" aria-label="Jour précédent">‹</button><h1>${d===t?'Aujourd’hui':esc(dshort(d))}</h1><button class="ghost" data-act="dayNext" aria-label="Jour suivant" ${d>=t?'disabled':''}>›</button></div></div></header>`;
+  let h = `<header class="top"><div><div class="muted small">${(() => { const lv = levelOf(xpEvents().reduce((a,e) => a + e.xp, 0)), m = matchOf(wkStart(d)); return `<a class="sub" href="#carriere">Niveau ${lv.L} · semaine ${m.score}</a>`; })()}</div><div class="row" style="gap:4px"><button class="ghost" data-act="dayPrev" aria-label="Jour précédent">‹</button><h1>${d===t?'Aujourd’hui':esc(dshort(d))}</h1><button class="ghost" data-act="dayNext" aria-label="Jour suivant" ${d>=t?'disabled':''}>›</button></div></div></header>`;
   // Entraînement
   const co = coach(d);
-  const gym = todays.some(isStrength), car = todays.some(isCardio), rest = todays.some(w => w.kind==='repos');
+  const gym = todays.some(isStrength), car = todays.some(isCardio), rest = todays.some(w => w.kind==='repos'), club = isClubDay(d);
   const detailed = todays.filter(w => isStrength(w) || isCardio(w));
   h += `<section class="card" aria-label="Entraînement du jour"><h2>Entraînement</h2>
-    <div class="row"><button class="seg" data-act="train" data-v="gym" aria-pressed="${gym}">Gym</button><button class="seg" data-act="train" data-v="cardio" aria-pressed="${car}">Cardio</button><button class="seg" data-act="train" data-v="rien" aria-pressed="${rest}">Rien</button></div>
+    <div class="row"><button class="seg" data-act="train" data-v="gym" aria-pressed="${gym}">Gym</button><button class="seg" data-act="train" data-v="cardio" aria-pressed="${car}">Cardio</button><button class="seg" data-act="train" data-v="club" aria-pressed="${club}">Club</button><button class="seg" data-act="train" data-v="rien" aria-pressed="${rest}">Rien</button></div>
     ${detailed.length ? `<div class="muted small">${detailed.map(w => esc(summarizeWorkout(w))).join(' · ')}</div>` : ''}
+    ${club ? (() => { const l = S.club.filter(x => x.date===d && x.res); return `<div class="muted small">Club : ${l.length ? l.filter(x => x.res==='V').length+' V · '+l.filter(x => x.res==='D').length+' D ('+esc(Array.from(new Set(l.map(x => x.opp))).join(', '))+')' : 'présent'}</div>`; })() : ''}
     ${!gym && !rest && P ? `<div class="small">Suggestion : ${co.mode==='recup' ? 'récupération (nage douce ou repos)' : 'séance '+co.kind+' — '+esc(P.sessions[co.kind].name)}${co.why[0] ? '. '+esc(co.why[0]) : ''} <a href="#entrainement">Voir dans Muscu</a></div>` : ''}
     ${!car && !rest && !co.cardioRecent ? `<div class="muted small">${esc(co.cardioTip)}</div>` : ''}</section>`;
   // Mes chiffres du jour : un seul formulaire, un seul bouton
@@ -678,6 +901,7 @@ function coach(d){
   else if (gap >= 5){ adj.noProgress = true; why.push(gap+' jours depuis ta dernière séance : mêmes charges que la dernière fois.'); }
   if (feel==='Dur'){ adj.noProgress = true; why.push('Dernière séance notée « Dur » : on garde les mêmes charges.'); }
   if (feel==='Facile' && !adj.noProgress){ adj.easy = true; why.push('Dernière séance notée « Facile » : +5 lb là où tu as été proche du haut de la fourchette.'); }
+  if (isClubDay(addDays(d,-1)) && !(pain('coude') || pain('poignet'))){ adj.skip.push(AW_EX); why.push('Pratique au club hier : tendons au repos, pas de straps, de cupping ni de table aujourd’hui.'); }
   if (pain('coude') || pain('poignet')){ adj.skip.push(AW_EX); why.push('Coude ou poignet signalé cette semaine : pas de straps, de cupping ni de table cette fois.'); }
   if (pain('paule')){ adj.skip.push(PRESS_EX); adj.factorBy.push([/bench/i, 0.8]); why.push('Épaule signalée : pas de développé épaules ni de dips, bench −20 %.'); }
   if (pain('dos')){ adj.skip.push(BACK_EX); adj.factorBy.push([/squat/i, 0.8]); why.push('Dos signalé : pas de Romanian, squat −20 %.'); }
@@ -1188,8 +1412,10 @@ document.getElementById('view').addEventListener('click', e => {
     const has = id => todays.some(w => w._id===id), del = id => enqueue({ t:'delWorkout', id });
     if (v==='gym'){ if (has('G'+d)) del('G'+d); else if (todays.some(isStrength)) toast('Séance déjà notée pour ce jour : voir Muscu → Historique.'); else { const co = coach(d); openSession(co.kind, d); } }
     else if (v==='cardio') openCardio(d);
+    else if (v==='club') openClub(d);
     else { if (has('R'+d)) del('R'+d); else { if (has('G'+d)) del('G'+d); if (has('K'+d)) del('K'+d); enqueue({ t:'session', id:'R'+d, date:d, kind:'repos', title:'Repos', phase:'', note:'', sets:[], cardio:[] }); } } }
   else if (a==='saveAll') saveAll();
+  else if (a==='rival') toggleRival(b.dataset.v);
   else if (a==='addPay'){ const v = num((document.getElementById('iPay')||{}).value); if (!v){ toast('Indique le montant reçu.'); return; }
     if (document.activeElement) document.activeElement.blur(); enqueue({ t:'income', id:uid('I'), date: dayCursor||TODAY(), type:'Paye', amount:v, account:'Desjardins', note:'' }); toast('Paye enregistrée.'); }
   else if (a==='addIncome'){ const v = num(document.getElementById('iAmt').value); if (!v){ toast('Indique le montant.'); return; }
