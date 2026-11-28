@@ -408,20 +408,25 @@ const smokeMark = r => !r || !r.smokeLogged ? '·' : r.cig && r.weed ? 'C+W' : r
 const TOL = 5;
 function snapsFull(){ return S.balances.filter(b => b.desj!=null && b.capone!=null); }
 function lastKnown(k, upto){ let v = null; S.balances.forEach(b => { if (b.ts <= upto.ts && b[k]!=null) v = b[k]; }); return v; }
-function comparePerf(cur){
-  const snaps = snapsFull(); const prev = snaps.filter(b => b.date < cur.date).pop(); if (!prev) return null;
-  const days = diffDays(prev.date, cur.date);
+// Ce que la projection prévoyait à la date toDate, à partir du relevé prev (payes réelles, contrats et prévus inclus).
+function predictAt(prev, toDate){
+  const days = diffDays(prev.date, toDate);
   let stmt = null; S.balances.forEach(b => { if (b.ts <= prev.ts && b.minDue!=null) stmt = b; });
   const wsPrev = lastKnown('wsc', prev) || 0;
-  const inc = (S.incomes||[]).filter(i => i.date > prev.date && i.date <= cur.date);
+  const inc = (S.incomes||[]).filter(i => i.date > prev.date && i.date <= toDate);
   const payOverride = {}, extra = {}, used = new Set(); let payPlanned = 0, payReal = 0, contracts = 0;
-  for (let x = addDays(prev.date,1); x <= cur.date; x = addDays(x,1)) if (isPayDay(cfg(), x)){
+  for (let x = addDays(prev.date,1); x <= toDate; x = addDays(x,1)) if (isPayDay(cfg(), x)){
     const m = inc.find(i => i.type==='Paye' && !used.has(i) && Math.abs(diffDays(i.date, x)) <= 3);
     payPlanned += cfg().payAmount; if (m){ used.add(m); payOverride[x] = m.amount; payReal += m.amount; } else payReal += cfg().payAmount; }
   inc.forEach(i => { if (used.has(i)) return; const e = extra[i.date] || (extra[i.date] = { desj:0, wsc:0 }); e[i.account==='wsc'?'wsc':'desj'] += i.amount; contracts += i.amount; });
-  Object.assign(extra, mergeExtra(extra, plannedExtra(prev.date, cur.date, false)));
+  Object.assign(extra, mergeExtra(extra, plannedExtra(prev.date, toDate, false)));
   const pj = project(cfg(), activeRec(), { date:prev.date, desj:prev.desj, wsc:wsPrev, capone:prev.capone, minDue: stmt && stmt.dueDate >= prev.date ? stmt.minDue : 0, dueDate: stmt && stmt.dueDate >= prev.date ? stmt.dueDate : null }, { days, payOverride, extra });
   const P = pj.rows[pj.rows.length-1];
+  return { P, pj, days, stmt, payOverride, extra, payPlanned, payReal, contracts, nInc: inc.length };
+}
+function comparePerf(cur){
+  const snaps = snapsFull(); const prev = snaps.filter(b => b.date < cur.date).pop(); if (!prev) return null;
+  const { P, pj, days, stmt, payOverride, extra, payPlanned, payReal, contracts, nInc } = predictAt(prev, cur.date);
   const wsAct = cur.wsc!=null ? cur.wsc : P.W;
   const predNet = P.D + P.W - P.C, actNet = cur.desj + wsAct - cur.capone;
   let budget = 0; for (let x = addDays(prev.date,1); x <= cur.date; x = addDays(x,1)) budget += budgetFor(cfg(), x);
@@ -433,7 +438,7 @@ function comparePerf(cur){
   if (cur.wsc!=null) cats.push(mk('ws','Wealthsimple (chèque)', P.W, cur.wsc, cur.wsc - P.W));
   cats.push(mk('net','Général', predNet, actNet, actNet - predNet, 'Desjardins + WS chèque − carte'));
   const wsiPrev = lastKnown('wsi', prev);
-  return { prev, cur, days, cats, net: cats[cats.length-1], budget, income:{ payPlanned, payReal, contracts, any: inc.length>0 }, spentEst: budget - (actNet - predNet), paidMore: (cur.desj - P.D) < -TOL && (P.C - cur.capone) > TOL, paidLess: (P.C - cur.capone) < -TOL && (cur.desj - P.D) > TOL,
+  return { prev, cur, days, cats, net: cats[cats.length-1], budget, income:{ payPlanned, payReal, contracts, any: nInc>0 }, spentEst: budget - (actNet - predNet), paidMore: (cur.desj - P.D) < -TOL && (P.C - cur.capone) > TOL, paidLess: (P.C - cur.capone) < -TOL && (cur.desj - P.D) > TOL,
     wsi: (cur.wsi!=null && wsiPrev!=null) ? { prev:wsiPrev, cur:cur.wsi, delta:cur.wsi - wsiPrev } : null };
 }
 // Décompose l'écart Desjardins : carte payée en plus, argent passé à WS, et le reste = dépenses vs budget.
@@ -552,6 +557,12 @@ function viewJour(){
   const b = latestBal(), f = v => v==null ? '' : String(v).replace('.',',');
   const todays = S.workouts.filter(w => w.date===d), P = S.program;
   const snapToday = snapsFull().filter(x => x.date===d).pop();
+  // Soldes suggérés : ceux entrés aujourd'hui, sinon ce que la projection prévoit pour aujourd'hui à partir des derniers soldes entrés.
+  const prevSnap = snapsFull().filter(x => x.date < d).pop(), r2 = v => v==null ? null : Math.round(v*100)/100;
+  let sug = { desj:b.desj, capone:b.capone, wsc:b.wsc, wsi:b.wsi }, sugFrom = null, sugSpent = 0;
+  if (snapToday) sug = { desj:snapToday.desj, capone:snapToday.capone, wsc: lastKnown('wsc', snapToday), wsi: lastKnown('wsi', snapToday) };
+  else if (prevSnap){ const P = predictAt(prevSnap, d).P; sug = { desj:r2(P.D), capone:r2(P.C), wsc:r2(P.W), wsi: lastKnown('wsi', prevSnap) };
+    sugFrom = prevSnap.date; for (let x = addDays(prevSnap.date,1); x <= d; x = addDays(x,1)) sugSpent += budgetFor(c, x); }
   const val = (id, def) => (jd.d===d && jd.v[id]!=null) ? jd.v[id] : def;
   const inp = (id, def, extra) => `<input id="${id}" data-j="1" data-orig="${esc(def)}" inputmode="decimal" value="${esc(val(id, def))}" ${extra||''}>`;
   let h = `<header class="top"><div><div class="muted small">Bloc ${bl.k+1} · jour ${diffDays(bl.start,d)+1} sur 3</div><div class="row" style="gap:4px"><button class="ghost" data-act="dayPrev" aria-label="Jour précédent">‹</button><h1>${d===t?'Aujourd’hui':esc(dshort(d))}</h1><button class="ghost" data-act="dayNext" aria-label="Jour suivant" ${d>=t?'disabled':''}>›</button></div></div></header>`;
@@ -569,10 +580,10 @@ function viewJour(){
   const payDay = isPayDay(c, d), payNear = (S.incomes||[]).some(i => i.type==='Paye' && Math.abs(diffDays(i.date, d)) <= 3);
   const accSel = val('jAcc','desj');
   h += `<section class="card" aria-label="Chiffres du jour"><div class="row between"><h2>Mes chiffres du jour</h2><span class="small muted">${snapToday ? 'soldes entrés ✓' : 'derniers soldes : '+(b.date?dday(b.date):'—')}</span></div>
-    <div class="muted small">Change seulement ce qui a bougé. Le bouton du bas enregistre tout d’un coup.</div>
     <h3>Soldes</h3>
-    <div class="grid2"><label class="f" for="jD">Desjardins${inp('jD', f(b.desj))}</label><label class="f" for="jC">Capital One (solde + en attente)${inp('jC', f(b.capone))}</label>
-    <label class="f" for="jW">WS chèque${inp('jW', f(b.wsc))}</label><label class="f" for="jI">WS placements${inp('jI', f(b.wsi))}</label></div>
+    <div class="muted small">${snapToday ? 'Tes soldes d’aujourd’hui. Corrige-les au besoin, puis Enregistrer.' : sugFrom ? `Pré-rempli avec le <b>prévu pour ${d===t?'aujourd’hui':'ce jour'}</b> : tes soldes du ${esc(dday(sugFrom))}, moins ${money0(sugSpent)} de dépenses simulées et les paiements prévus. Remplace par tes vrais chiffres, puis Enregistrer (si un chiffre est exact, laisse-le).` : 'Entre tes soldes actuels.'}</div>
+    <div class="grid2"><label class="f" for="jD">Desjardins${inp('jD', f(sug.desj))}</label><label class="f" for="jC">Capital One (solde + en attente)${inp('jC', f(sug.capone))}</label>
+    <label class="f" for="jW">WS chèque${inp('jW', f(sug.wsc))}</label><label class="f" for="jI">WS placements${inp('jI', f(sug.wsi))}</label></div>
     <h3>Revenus</h3>
     ${payDay && !payNear ? `<label class="f" for="jPay">C’est jour de paye : montant reçu ($)${inp('jPay','', `placeholder="${f(c.payAmount)} prévus"`)}</label>` : ''}
     <details ${jd.d===d && (jd.v.jAmt||'') ? 'open' : ''}><summary class="small">Argent reçu aujourd’hui (contrat ou autre)</summary><div class="grid3" style="margin-top:8px">
@@ -606,17 +617,21 @@ function saveAll(){
   const raw = id => el(id) ? el(id).value : '', dirty = id => el(id) && el(id).value !== el(id).dataset.orig;
   const n = id => num(raw(id).replace('−','-'));
   if (document.activeElement) document.activeElement.blur();
-  const ops = [], items = [];
-  if (['jD','jC','jW','jI','jS','jM','jDue'].some(dirty)){
-    const op = { t:'balances', id:uid('B'), date:d, desj:n('jD'), capone:n('jC'), wsc:n('jW'), wsi:n('jI'), stmtBal:n('jS'), minDue:n('jM'), dueDate: raw('jDue') || null };
-    if (op.desj==null || op.capone==null){ toast('Desjardins et Capital One sont nécessaires.'); return; }
-    ops.push(op); items.push('soldes');
-  }
+  const ops = [], items = [], BAL = ['jD','jC','jW','jI'];
+  const touched = id => dirty(id) || (jd.d===d && jd.v[id]!=null);
+  const hasSnap = snapsFull().some(x => x.date===d);
   if (n('jPay')){ ops.push({ t:'income', id:uid('I'), date:d, type:'Paye', amount:n('jPay'), account:'Desjardins', note:'' }); items.push('paye '+money0(n('jPay'))); }
   if (n('jAmt')){ ops.push({ t:'income', id:uid('I'), date:d, type:'Contrat', amount:n('jAmt'), account: ACCLABEL[raw('jAcc') || 'desj'], note: raw('jNote') }); items.push('revenu '+money0(n('jAmt'))); }
   if (['jPw','jBf','jMu','jVi'].some(dirty)){
     if (!n('jPw')){ toast('Indique ton poids pour enregistrer la pesée.'); return; }
     ops.push({ t:'body', date:d, weight:n('jPw'), bf:n('jBf'), muscle:n('jMu'), visceral:n('jVi') }); items.push('poids '+fnum(n('jPw'))+' lb');
+  }
+  // Soldes : enregistrés si tu as touché un champ, ou si tu appuies sur Enregistrer sans rien d'autre (= les chiffres affichés sont les bons).
+  const balTouched = BAL.some(touched);
+  if (el('jD') && (balTouched || (!hasSnap && !ops.length))){
+    const op = { t:'balances', id:uid('B'), date:d, desj:n('jD'), capone:n('jC'), wsc:n('jW'), wsi:n('jI'), stmtBal:null, minDue:null, dueDate:null };
+    if (op.desj==null || op.capone==null){ toast('Desjardins et Capital One sont nécessaires.'); return; }
+    ops.unshift(op); items.unshift(balTouched ? 'soldes' : 'soldes (confirmés tels quels)');
   }
   if (!ops.length){ toast('Rien de nouveau à enregistrer : change au moins un chiffre.'); return; }
   jd = { d:null, v:{} }; sim = null; lastSave = { d, at:new Date(), items };
