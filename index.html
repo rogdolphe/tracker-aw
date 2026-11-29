@@ -699,7 +699,7 @@ function xpEvents(){
   snaps.forEach((s, i) => { if (!seen.has(s.date)){ seen.add(s.date); add(s.date, 'fin', 5, 'Soldes entrés'); }
     const p = snaps[i-1]; if (p && s.capone < p.capone) add(s.date, 'fin', (p.capone - s.capone)/10, 'Carte : −'+money0(p.capone - s.capone)); });
   const perfDays = new Set(); snaps.forEach(s => { if (perfDays.has(s.date)) return; const pf = comparePerf(s); if (pf && pf.net.state==='ok'){ perfDays.add(s.date); add(s.date, 'fin', 30, 'Soldes à la prévision ou mieux'); } });
-  let low = null; S.body.forEach(b => { add(b.date, 'cor', 10, 'Pesée');
+  let low = null; S.body.forEach(b => {
     if (low!=null && b.weight < low) add(b.date, 'cor', 15*(low - b.weight), 'Nouveau plus bas : '+fnum(b.weight)+' lb'); low = low==null ? b.weight : Math.min(low, b.weight); });
   weeksPlayed().forEach(m => { if (m.done) add(m.end, 'match', m.res==='V' ? 100 : m.res==='N' ? 40 : 0, 'Match de la semaine : '+(m.res==='V'?'victoire':m.res==='N'?'nul':'défaite')+' '+m.score); });
   ev.sort((a,b) => a.date < b.date ? -1 : 1);
@@ -708,6 +708,21 @@ function xpEvents(){
 
 // Notes de l'avatar, jour par jour. Retourne la note à aujourd'hui, il y a 7 jours, et dans 7 jours sans rien faire.
 let ratingCache = null;
+function compositionAt(d){
+  const B = S.body.filter(b => b.date <= d && b.weight); if (!B.length) return 50;
+  const start = S.body.filter(b => b.date >= addDays(cfg().trainingStart, -14) && b.weight)[0] || S.body[0];
+  const recent = B.filter(b => b.date >= addDays(d, -6)), use = recent.length ? recent : [B[B.length-1]];
+  const now = use.reduce((a,b) => a + b.weight, 0) / use.length;
+  const goal = cfg().goalWeight || start.weight - 20, span = Math.max(5, start.weight - goal);
+  const p = Math.max(-0.5, Math.min(1.1, (start.weight - now) / span));        // 0 = point de départ, 1 = poids visé
+  const old = B.filter(b => b.date <= addDays(d, -10) && b.date >= addDays(d, -21)), last = B[B.length-1];
+  let trend = 0;                                                                // lb par semaine (négatif = perte)
+  let short = false;
+  if (old.length && diffDays(old[old.length-1].date, last.date) >= 7) trend = (last.weight - old[old.length-1].weight) / diffDays(old[old.length-1].date, last.date) * 7;
+  else if (B.length >= 2 && diffDays(B[0].date, last.date) >= 4 && last.date >= addDays(d, -10)) { const f = B.filter(b => b.date >= addDays(d, -21))[0] || B[0]; const dd = diffDays(f.date, last.date); if (dd >= 4){ trend = (last.weight - f.weight) / dd * 7; short = dd < 10; } }
+  const bonus = trend <= -2.5 ? 2 : trend < 0 ? Math.min(6, -trend*4) : Math.max(-8, -trend*4);   // perte saine (−0,5 à −2 lb/sem.) = bonus ; prise = malus
+  return Math.max(FLOOR, Math.min(99, 50 + 40*p + (short ? bonus/2 : bonus)));   // moins de 10 jours de recul : tendance comptée à moitié (eau, repas)
+}
 function ratings(){
   if (ratingCache && ratingCache.v === S._v && ratingCache.t === TODAY()) return ratingCache.r;
   const t = TODAY(), ev = xpEvents(), byDay = {};
@@ -725,6 +740,12 @@ function ratings(){
   }
   const ovr = k => CATS.reduce((a,c) => a + c.w*out[c.k][k], 0);
   const r = { cats: out, ovr: ovr('now'), ovrWeek: ovr('week'), ovrIdle: ovr('idle'), ovrHist: out.poi.hist.map((_,i) => CATS.reduce((a,c) => a + c.w*(out[c.k].hist[i]||FLOOR), 0)) };
+  // Composition : pas d'XP. La note vient de ton corps : progrès vers le poids visé + tendance des 2 dernières semaines.
+  const corAt = d => compositionAt(d);
+  const ch = out.cor.hist.map((_,i) => corAt(addDays(t, -(out.cor.hist.length-1-i))));
+  out.cor = { now: corAt(t), week: corAt(addDays(t,-7)), idle: corAt(t), hist: ch };
+  r.ovr = ovr('now'); r.ovrWeek = ovr('week'); r.ovrIdle = ovr('idle');
+  r.ovrHist = out.poi.hist.map((_,i) => CATS.reduce((a,c) => a + c.w*(out[c.k].hist[i]||FLOOR), 0));
   r.groups = {}; GROUPS.forEach(g => { const cs = CATS.filter(c => c.g===g.k), sw = cs.reduce((a,c) => a + c.w, 0), avg = k => cs.reduce((a,c) => a + c.w*out[c.k][k], 0)/sw;
     r.groups[g.k] = { now: avg('now'), week: avg('week'), hist: out.poi.hist.map((_,i) => cs.reduce((a,c) => a + c.w*(out[c.k].hist[i]||FLOOR), 0)/sw) }; });
   r.good = good;
@@ -820,9 +841,9 @@ function viewCareer(){
     <div class="bar big" title="Vers le niveau ${lv.L+1}"><i style="width:${Math.round(lv.into/lv.need*100)}%"></i></div><div class="small muted">Niveau de carrière ${lv.L} · ${fnum(lv.need-lv.into,0)} XP avant le niveau ${lv.L+1}. L’XP ne se perd pas ; les notes, oui.</div>
     <details><summary class="small">Comment ça marche</summary><div class="small muted" style="margin-top:6px">Les notes vont de 40 à 99. Chaque série donne de l’XP aux muscles que l’exercice travaille (ex. Hammer curl : 70 % bras, 30 % poignet), et le temps l’use : le cardio s’use le plus vite (2 semaines), la force et les tendons le plus lentement (4 semaines, et une base qui tient des mois). Suivre ton programme au complet (3 séances, 3 séries) mène chaque catégorie vers 80 ; plus, vers 90. Si tu modifies ton programme, les cibles s’ajustent.<br><br>
       ${CATS.map(c => { const ex = S.program ? Array.from(new Set(S.program.rotation.flatMap(k => S.program.sessions[k].exercises.filter(e => e.kind!=='cardio' && exSplit(e)[c.k]).map(e => e.name + (exSplit(e)[c.k] < 1 ? ' ('+Math.round(exSplit(e)[c.k]*100)+' %)' : ''))))) : [];
-        const src = { tab:'pratiques et tournois au club, technique à la table', end:'nage, vélo, Bixi, rameur, marche : 1 XP/min', viv:'corde à sauter, mountain climbers : 2 XP/min', cor:'pesées et nouveaux plus bas', fin:'soldes entrés, soldes à la prévision, carte remboursée' }[c.k];
+        const src = { tab:'pratiques et tournois au club, technique à la table', end:'nage, vélo, Bixi, rameur, marche : 1 XP/min', viv:'corde à sauter, mountain climbers : 2 XP/min', cor:'aucune XP : la note vient de ton corps. 50 au départ, 90 au poids visé, plus ou moins selon ta tendance des 2 dernières semaines (perte de 0,5 à 2 lb par semaine = bonus, prise de poids = malus)', fin:'soldes entrés, soldes à la prévision, carte remboursée' }[c.k];
         return `<b>${c.ab}</b> ${esc(c.label)} (${Math.round(c.w*100)} % de l’OVR) : ${esc([ex.join(', '), src].filter(Boolean).join(' · ') || '—')}`; }).join('<br>')}
-      <br><br>XP de carrière : chaque série +3, plus +30 par séance réparties sur les exercices · record personnel +25 · pratique au club +30 et +3 par match · tournoi +80, +20 par match gagné, podium jusqu’à +150 · rival ★ atteint +50 · soldes entrés +5, à la prévision ou mieux +30, +1 par 10 $ remboursés · pesée +10, +15 par lb sous ton plus bas · match de la semaine gagné +100, nul +40.</div></details></section>`;
+      <br><br>XP de carrière : chaque série +3, plus +30 par séance réparties sur les exercices · record personnel +25 · pratique au club +30 et +3 par match · tournoi +80, +20 par match gagné, podium jusqu’à +150 · rival ★ atteint +50 · soldes entrés +5, à la prévision ou mieux +30, +1 par 10 $ remboursés · +15 par lb sous ton plus bas poids · match de la semaine gagné +100, nul +40.</div></details></section>`;
   // Match de la semaine
   h += `<section class="card" aria-label="Match de la semaine"><div class="muted small">Semaine du ${dday(cur.start)} au ${dday(cur.end)} · ${cur.done?'terminé':'en cours, contre ta semaine passée au complet'}</div><div class="row between"><h2>Toi vs toi</h2><span class="pill ${cur.res==='V'?'ok':cur.res==='D'?'miss':'open'}">${cur.done?({V:'Victoire',D:'Défaite',N:'Nul'})[cur.res]+' ':''}${cur.score}</span></div>
     ${cur.rounds.map((r,i) => `<div class="round"><span class="rn">R${i+1}</span><div><b>${r.label}</b>${r.hint?` <span class="muted small">${esc(r.hint)}</span>`:''}<div class="small num">${esc(r.me)} <span class="muted">vs ${esc(r.them)}</span></div></div>${resDot(r.res)}</div>`).join('')}
