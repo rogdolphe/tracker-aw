@@ -340,7 +340,7 @@ function applyRaw(R, op){
       R.seances.push([op.id, op.date, op.kind, e(op.title), e(op.phase), e(op.note)]);
       (op.sets||[]).forEach(x => R.series.push([op.id, op.date, x[0], x[1], e(x[2]), e(x[3]), e(x[4])]));
       (op.cardio||[]).forEach(c => R.cardio.push([op.id, op.date, c.type, e(c.min), 'Pendant la séance '+op.kind])); break;
-    case 'cardio': if (R.cardio.some(r => r[0]===op.id)) break; R.cardio.push([op.id, op.date, op.type, e(op.min), e(op.note)]); break;
+    case 'cardio': if (R.cardio.some(r => r[0]===op.id)) break; R.cardio.push([op.id, op.date, op.type, e(op.min), e(op.note), e(op.kcal), e(op.max)]); break;
     case 'delWorkout': R.seances = del(R.seances, op.id); R.series = del(R.series, op.id); R.cardio = del(R.cardio, op.id); break;
     case 'body': up(R.pesees, op.date, [op.date, e(op.weight), e(op.bf), e(op.muscle), e(op.visceral)]); break;
     case 'delBody': R.pesees = del(R.pesees, op.date); break;
@@ -397,10 +397,10 @@ function parseRaw(R){
     x.sets.push({ w:wt, r:reps, t, band }); });
   R.cardio.forEach((r,i) => { const id = String(r[0]); if (map[id]) map[id].exercises.push({ name:'Cardio', kind:'cardio', type:String(r[2]), min:nv(r[3]) });
     else { const nt = String(r[4]||''), kc = nt.match(/(\d+)\s*kcal/i), mx = nt.match(/max\s*(\d+)/i);
-      list.push({ _id:id, date:String(r[1]), kind:'cardio', title:String(r[2]), cardio:{ type:String(r[2]), min:nv(r[3]), kcal: kc ? +kc[1] : null, maxRun: mx ? +mx[1] : null }, exercises:[], note: nt.replace(/\d+\s*kcal\s*(·\s*)?/i,'').replace(/max\s*\d+[^·]*(·\s*)?/i,'').trim(), ts:'c'+String(i).padStart(5,'0') }); } });
+      list.push({ _id:id, date:String(r[1]), kind:'cardio', title:String(r[2]), cardio:{ type:String(r[2]), min:nv(r[3]), kcal: nv(r[5]) ?? (kc ? +kc[1] : null), maxRun: nv(r[6]) ?? (mx ? +mx[1] : null) }, exercises:[], note: nt.replace(/\d+\s*kcal\s*(·\s*)?/i,'').replace(/max\s*\d+[^·]*(·\s*)?/i,'').trim(), ts:'c'+String(i).padStart(5,'0') }); } });
   S.workouts = list.sort((a,b) => (a.date+a.ts) < (b.date+b.ts) ? -1 : 1);
   S.body = R.pesees.map(r => ({ _id:String(r[0]), date:String(r[0]), weight:nv(r[1]), bf:nv(r[2]), muscle:nv(r[3]), visceral:nv(r[4]) })).filter(b => b.weight!=null).sort((a,b) => a.date<b.date?-1:1);
-  S.balances = R.soldes.map((r,i) => ({ _id:'b'+i, date:String(r[0]), ts:String(r[0])+String(i).padStart(5,'0'), desj:nv(r[1]), wsc:nv(r[2]), wsi:nv(r[3]), capone:nv(r[4]), stmtBal:nv(r[5]), minDue:nv(r[6]), dueDate:sv(r[7]), src:sv(r[8]) })).sort((a,b) => a.ts<b.ts?-1:1);
+  S.balances = R.soldes.map((r,i) => ({ _id:'b'+i, date:String(r[0]), ts:String(r[0])+String(i).padStart(5,'0'), desj:nv(r[1]), wsc:nv(r[2]), wsi:nv(r[3]), capone:nv(r[4]), stmtBal:nv(r[5]), minDue:nv(r[6]), dueDate:sv(r[7]), src:sv(r[8]), assumed: /^App BP/.test(String(r[8]||'')) })).sort((a,b) => a.ts<b.ts?-1:1);
   const accKey = Object.fromEntries(Object.entries(ACCLABEL).map(([k,v]) => [v,k]));
   S.recurring = R.recurrents.map(r => ({ _id:String(r[0]), name:String(r[1]), amount:+r[2]||0, day:+r[3]||1, account:accKey[r[4]]||'desj', active:String(r[5]).toLowerCase()!=='non', note:String(r[6]||'') }));
   const flexU = {}; String(reg['PaiementsFlexibles']||'').split(',').forEach(x => { const [id, u] = x.trim().split(':'); if (id && +u) flexU[id] = +u; });
@@ -482,6 +482,7 @@ const smokeMark = r => !r || !r.smokeLogged ? '·' : r.cig && r.weed ? 'C+W' : r
 // Compare un relevé de soldes à ce que la projection prévoyait à partir du relevé précédent.
 const TOL = 5;
 function snapsFull(){ return S.balances.filter(b => b.desj!=null && b.capone!=null); }
+function snapsReal(){ return snapsFull().filter(b => !b.assumed); }   // soldes vraiment vérifiés
 function lastKnown(k, upto){ let v = null; S.balances.forEach(b => { if (b.ts <= upto.ts && b[k]!=null) v = b[k]; }); return v; }
 // Ce que la projection prévoyait à la date toDate, à partir du relevé prev (payes réelles, contrats et prévus inclus).
 function predictAt(prev, toDate){
@@ -500,7 +501,8 @@ function predictAt(prev, toDate){
   return { P, pj, days, stmt, payOverride, extra, payPlanned, payReal, contracts, nInc: inc.length };
 }
 function comparePerf(cur){
-  const snaps = snapsFull(); const prev = snaps.filter(b => b.date < cur.date).pop(); if (!prev) return null;
+  if (cur.assumed) return null;
+  const snaps = snapsReal(); const prev = snaps.filter(b => b.date < cur.date).pop(); if (!prev) return null;
   const { P, pj, days, stmt, payOverride, extra, payPlanned, payReal, contracts, nInc } = predictAt(prev, cur.date);
   const wsAct = cur.wsc!=null ? cur.wsc : P.W;
   const predNet = P.D + P.W - P.C, actNet = cur.desj + wsAct - cur.capone;
@@ -528,7 +530,7 @@ function explainGap(p){
     ${line(net < 0 ? 'Dépenses au-dessus du budget' : 'Dépenses sous le budget', net, net >= 0 ? 'good' : 'bad')}
     <div class="muted small">Les lignes en noir déplacent ton argent sans le perdre. Seule la ligne en couleur compte pour l’objectif « Général ».</div></div>`;
 }
-function lastPerf(){ const s = snapsFull(); return s.length ? comparePerf(s[s.length-1]) : null; }
+function lastPerf(){ const s = snapsReal(); return s.length ? comparePerf(s[s.length-1]) : null; }
 function perfCard(p){
   if (!p) return `<section class="card"><h2>Résultat vs prévision</h2><p class="muted">Entre tes montants : je les compare à ce que la prévision attendait depuis tes derniers soldes.</p></section>`;
   const sign = v => (v>=0?'+':'−') + money(Math.abs(v)).replace('-','');
@@ -589,19 +591,19 @@ const GROUPS = [
   { k:'fin',  label:'Budget',               col:'--ink' },
 ];
 const CATS = [
-  { k:'poi', g:'aw',   label:'Poignet et pronation', ab:'POI', w:.12, hf:28, hs:180 },
-  { k:'gri', g:'aw',   label:'Prise (grip)',         ab:'GRI', w:.09, hf:28, hs:180 },
-  { k:'tab', g:'aw',   label:'Table',                ab:'TAB', w:.11, hf:21, hs:150, good:75 },
-  { k:'tir', g:'haut', label:'Tirage (dos)',         ab:'TIR', w:.09, hf:28, hs:180 },
-  { k:'bra', g:'haut', label:'Bras (biceps)',        ab:'BRA', w:.08, hf:28, hs:180 },
-  { k:'pou', g:'haut', label:'Poussée (pecs, épaules, triceps)', ab:'POU', w:.07, hf:28, hs:180 },
-  { k:'jam', g:'bas',  label:'Jambes et chaîne arrière', ab:'JAM', w:.06, hf:28, hs:180 },
-  { k:'tro', g:'bas',  label:'Tronc (abdos, gainage)',   ab:'TRO', w:.06, hf:21, hs:150 },
-  { k:'sta', g:'bas',  label:'Stabilité épaules et cou', ab:'STA', w:.05, hf:21, hs:120 },
-  { k:'end', g:'cond', label:'Endurance (nage, vélo…)',  ab:'END', w:.07, hf:14, hs:90, good:150 },
-  { k:'viv', g:'cond', label:'Vivacité (corde, mountain climbers)', ab:'VIV', w:.04, hf:10, hs:60, good:40 },
+  { k:'poi', g:'aw',   label:'Poignet et pronation', ab:'POI', w:.12, hf:21, hs:120 },
+  { k:'gri', g:'aw',   label:'Prise (grip)',         ab:'GRI', w:.09, hf:21, hs:120 },
+  { k:'tab', g:'aw',   label:'Table',                ab:'TAB', w:.11, hf:14, hs:100, good:75 },
+  { k:'tir', g:'haut', label:'Tirage (dos)',         ab:'TIR', w:.09, hf:21, hs:120 },
+  { k:'bra', g:'haut', label:'Bras (biceps)',        ab:'BRA', w:.08, hf:21, hs:120 },
+  { k:'pou', g:'haut', label:'Poussée (pecs, épaules, triceps)', ab:'POU', w:.07, hf:21, hs:120 },
+  { k:'jam', g:'bas',  label:'Jambes et chaîne arrière', ab:'JAM', w:.06, hf:21, hs:120 },
+  { k:'tro', g:'bas',  label:'Tronc (abdos, gainage)',   ab:'TRO', w:.06, hf:14, hs:90 },
+  { k:'sta', g:'bas',  label:'Stabilité épaules et cou', ab:'STA', w:.05, hf:14, hs:90 },
+  { k:'end', g:'cond', label:'Endurance (nage, vélo…)',  ab:'END', w:.07, hf:10, hs:60, good:180 },
+  { k:'viv', g:'cond', label:'Vivacité (corde, mountain climbers)', ab:'VIV', w:.04, hf:7, hs:45, good:80 },
   { k:'cor', g:'cond', label:'Composition (poids)',      ab:'COR', w:.06, hf:21, hs:120, good:35 },
-  { k:'fin', g:'fin',  label:'Finances',                 ab:'FIN', w:.10, hf:14, hs:60, good:120 },
+  { k:'fin', g:'fin',  label:'Finances',                 ab:'FIN', w:.10, hf:10, hs:60, good:120 },
 ];
 const SHORT = { poi:'Poignet', gri:'Prise', tab:'Table', tir:'Tirage', bra:'Bras', pou:'Poussée', jam:'Jambes', tro:'Tronc', sta:'Stabilité', end:'Endurance', viv:'Vivacité', cor:'Composition', fin:'Finances' };
 const CATCOL = Object.assign({ match:'--muted' }, Object.fromEntries(CATS.map(c => [c.k, GROUPS.find(g => g.k===c.g).col])));
@@ -698,8 +700,8 @@ function xpEvents(){
     else { add(x.date, 'tab', 30, 'Pratique au club'); add(x.date, 'tab', 3*Math.min(30, x.matches||0), (x.matches||0)+' matchs de pratique'); }
     if (x.level && isRival(x.level) && !reached.has(x.level.toLowerCase())){ reached.add(x.level.toLowerCase()); add(x.date, 'tab', 50, 'Boss atteint : à la hauteur de '+x.level); }
   });
-  const snaps = snapsFull(), seen = new Set();
-  snaps.forEach((s, i) => { if (!seen.has(s.date)){ seen.add(s.date); add(s.date, 'fin', 5, 'Soldes entrés'); }
+  const snaps = snapsReal(), seen = new Set();
+  snaps.forEach((s, i) => { if (!seen.has(s.date)){ seen.add(s.date); add(s.date, 'fin', 5, 'Soldes vérifiés'); }
     const p = snaps[i-1]; if (p && s.capone < p.capone) add(s.date, 'fin', (p.capone - s.capone)/10, 'Carte : −'+money0(p.capone - s.capone)); });
   const perfDays = new Set(); snaps.forEach(s => { if (perfDays.has(s.date)) return; const pf = comparePerf(s); if (pf && pf.net.state==='ok'){ perfDays.add(s.date); add(s.date, 'fin', 30, 'Soldes à la prévision ou mieux'); } });
   let low = null; S.body.forEach(b => {
@@ -733,7 +735,8 @@ function ratings(){
   const start = [ev[0] && ev[0].date, cfg().trainingStart].filter(Boolean).sort()[0] || t;
   const st = {}; CATS.forEach(c => st[c.k] = { F:0, B:0, kf:Math.pow(.5, 1/c.hf), ks:Math.pow(.5, 1/c.hs) });
   const pg = programGood(), good = {}; CATS.forEach(c => good[c.k] = c.good || Math.max(25, pg[c.k] || 0));
-  const score = c => { const s = st[c.k], x = .6*s.F*(1-s.kf)*7 + .4*s.B*(1-s.ks)*7, T = good[c.k]/1.13; return FLOOR + (99-FLOOR)*(1-Math.exp(-Math.max(0,x)/T)); };
+  // Forme (70 %, s'use vite) + base (30 %, s'use lentement). Programme complet tenu 3-4 mois ≈ 72-75 ; 80+ demande plus que le programme.
+  const score = c => { const s = st[c.k], x = .7*s.F*(1-s.kf)*7 + .3*s.B*(1-s.ks)*7, T = good[c.k]*0.816; return FLOOR + (99-FLOOR)*Math.pow(1-Math.exp(-Math.max(0,x)/T), 1.5); };
   const out = {}; CATS.forEach(c => out[c.k] = { now:FLOOR, week:FLOOR, idle:FLOOR, hist:[] });
   const end = addDays(t, 7);
   for (let d = start; d <= end; d = addDays(d, 1)){
@@ -761,7 +764,7 @@ function weekStats(start, upto){
   const ws = S.workouts.filter(w => inW(w.date));
   const club = (S.club||[]).filter(x => inW(x.date));
   const bodies = S.body.filter(b => inW(b.date));
-  const snap = snapsFull().filter(s => inW(s.date)).pop();
+  const snap = snapsReal().filter(s => inW(s.date)).pop();
   return { start, end, sets: ws.filter(isStrength).reduce((a,w) => a + setsOf(w), 0), sessions: ws.filter(isStrength).length,
     cardio: ws.reduce((a,w) => a + cardioMin(w), 0), matches: club.reduce((a,x) => a + (x.matches||0), 0), nights: new Set(club.map(x => x.date)).size,
     weight: bodies.length ? bodies.reduce((a,b) => a + b.weight, 0)/bodies.length : null, perf: snap ? comparePerf(snap) : null };
@@ -775,7 +778,7 @@ function matchOf(start){
   rounds.push({ k:'cardio', label:'Cardio', me: me.cardio+' min', them: them.cardio+' min', res: me.cardio||them.cardio ? cmp(me.cardio, them.cardio) : 'N' });
   rounds.push({ k:'table', label:'Table', me: me.matches+' matchs', them: them.matches+' matchs', res: me.matches||them.matches ? cmp(me.matches, them.matches) : 'N', hint: me.nights ? me.nights+' soir'+(me.nights>1?'s':'')+' au club' : '' });
   const g = me.perf && me.perf.net;
-  rounds.push({ k:'finances', label:'Argent', me: g ? (g.gap>=0?'+':'−')+money0(Math.abs(g.gap)).replace('-','') : 'pas de soldes', them:'la prévision', res: g ? (g.state==='ok' ? 'V' : 'D') : 'N', hint: g ? 'au '+dday(me.perf.cur.date) : 'entre tes soldes pour jouer ce round' });
+  rounds.push({ k:'finances', label:'Argent', me: g ? (g.gap>=0?'+':'−')+money0(Math.abs(g.gap)).replace('-','') : 'pas de soldes vérifiés', them:'la prévision', res: g ? (g.state==='ok' ? 'V' : 'D') : 'N', hint: g ? 'au '+dday(me.perf.cur.date) : 'entre tes vrais soldes Desjardins et Capital One pour jouer ce round' });
   const ref = them.weight!=null ? them.weight : lastWeightBefore(start);
   rounds.push({ k:'corps', label:'Poids', me: me.weight!=null ? fnum(me.weight)+' lb' : 'pas de pesée', them: ref!=null ? fnum(ref)+' lb' : '—', res: me.weight==null || ref==null ? 'N' : me.weight < ref - 0.2 ? 'V' : me.weight > ref + 0.2 ? 'D' : 'N', hint: me.weight==null ? 'pèse-toi pour jouer ce round' : 'moyenne de la semaine' });
   const V = rounds.filter(r => r.res==='V').length, D = rounds.filter(r => r.res==='D').length;
@@ -810,7 +813,7 @@ function badges(){
   const wv = wk.find(m => m.res==='V'), perfect = wk.find(m => m.V===5);
   B.push({ name:'Victoire', how:'gagner un match de la semaine', date: wv ? wv.end : null }, { name:'En feu', how:'3 semaines gagnées de suite', date: run3 }, { name:'Semaine parfaite', how:'gagner les 5 rounds', date: perfect ? perfect.end : null });
   B.push({ name:'Dans le plan', how:'des soldes à la prévision ou mieux', date: firstEv(/^Soldes à la prévision/) });
-  const snaps = snapsFull(); let maxC = null; const cMk = {};
+  const snaps = snapsReal(); let maxC = null; const cMk = {};
   snaps.forEach(s => { maxC = maxC==null ? s.capone : Math.max(maxC, s.capone); [500,1000,2500].forEach(m => { if (maxC - s.capone >= m && !cMk[m]) cMk[m] = s.date; }); if (s.capone <= 0 && !cMk.z) cMk.z = s.date; });
   B.push({ name:'Égratignure', how:'Capital One −500 $ depuis son sommet', date: cMk[500]||null }, { name:'Coup dur', how:'Capital One −1 000 $', date: cMk[1000]||null }, { name:'K.-O. technique', how:'Capital One −2 500 $', date: cMk[2500]||null }, { name:'Carte à zéro', how:'Capital One à 0 $', date: cMk.z||null });
   const bd = S.body; let maxW = null; const wMk = {}; bd.forEach(b => { maxW = maxW==null ? b.weight : Math.max(maxW, b.weight); [5,10,20].forEach(m => { if (maxW - b.weight >= m && !wMk[m]) wMk[m] = b.date; }); });
@@ -842,7 +845,7 @@ function viewCareer(){
       <div class="attrs">${cs.map(c => { const x = R.cats[c.k]; return `<div class="attr" title="${esc(c.label)}"><span class="ab">${c.ab}</span><b class="num">${Math.round(x.now)}</b><span class="small">${delta(x.now, x.week)}</span><div class="bar"><i style="width:${Math.round((x.now-FLOOR)/(99-FLOOR)*100)}%;background:var(${g.col})"></i></div><span class="small muted">${esc(SHORT[c.k])}</span></div>`; }).join('')}</div></div>`; }).join('')}
     <div class="small muted">Sans activité d’ici une semaine : OVR ${Math.round(R.ovr)} → ${Math.round(R.ovrIdle)}${(() => { const worst = CATS.map(c => ({ c, d: R.cats[c.k].now - R.cats[c.k].idle })).sort((a,b) => b.d-a.d)[0]; return worst && worst.d >= 0.5 ? ` (surtout ${worst.c.label.toLowerCase()} : −${Math.round(worst.d)})` : ''; })()}.</div>
     <div class="bar big" title="Vers le niveau ${lv.L+1}"><i style="width:${Math.round(lv.into/lv.need*100)}%"></i></div><div class="small muted">Niveau de carrière ${lv.L} · ${fnum(lv.need-lv.into,0)} XP avant le niveau ${lv.L+1}. L’XP ne se perd pas ; les notes, oui.</div>
-    <details><summary class="small">Comment ça marche</summary><div class="small muted" style="margin-top:6px">Les notes vont de 40 à 99. Chaque série donne de l’XP aux muscles que l’exercice travaille (ex. Hammer curl : 70 % bras, 30 % poignet), et le temps l’use : le cardio s’use le plus vite (2 semaines), la force et les tendons le plus lentement (4 semaines, et une base qui tient des mois). Suivre ton programme au complet (3 séances, 3 séries) mène chaque catégorie vers 80 ; plus, vers 90. Si tu modifies ton programme, les cibles s’ajustent.<br><br>
+    <details><summary class="small">Comment ça marche</summary><div class="small muted" style="margin-top:6px">Les notes vont de 40 à 99. Chaque série donne de l’XP aux muscles que l’exercice travaille (ex. Hammer curl : 70 % bras, 30 % poignet), et le temps l’use chaque jour : la vivacité et le cardio perdent la moitié de leur forme en 7 à 10 jours, la force et les tendons en 3 semaines, avec une base qui tient quelques mois. Suivre ton programme au complet (3 séances, 3 séries) mène vers 72-75 en 3-4 mois ; 80 et plus demande davantage. Deux semaines d’arrêt coûtent environ 9 points en force et 15 en cardio. Si tu modifies ton programme, les cibles s’ajustent.<br><br>
       ${CATS.map(c => { const ex = S.program ? Array.from(new Set(S.program.rotation.flatMap(k => S.program.sessions[k].exercises.filter(e => e.kind!=='cardio' && exSplit(e)[c.k]).map(e => e.name + (exSplit(e)[c.k] < 1 ? ' ('+Math.round(exSplit(e)[c.k]*100)+' %)' : ''))))) : [];
         const src = { tab:'pratiques et tournois au club, technique à la table', end:'nage, vélo, Bixi, rameur, marche : 1 XP/min', viv:'corde à sauter, mountain climbers : 2 XP/min', cor:'aucune XP : la note vient de ton corps. 50 au départ, 90 au poids visé, plus ou moins selon ta tendance des 2 dernières semaines (perte de 0,5 à 2 lb par semaine = bonus, prise de poids = malus)', fin:'soldes entrés, soldes à la prévision, carte remboursée' }[c.k];
         return `<b>${c.ab}</b> ${esc(c.label)} (${Math.round(c.w*100)} % de l’OVR) : ${esc([ex.join(', '), src].filter(Boolean).join(' · ') || '—')}`; }).join('<br>')}
@@ -974,6 +977,22 @@ function migrateOldClub(){
     enqueue({ t:'club', id, date:d, type:'Pratique', matches:byDay[d].length, level:lvl, won:'', lost:'', place:'', note:'' }); });
 }
 let jd = { d:null, v:{} }, lastSave = null;
+// Après Enregistrer : on vérifie dans les données renvoyées par ton Google Sheets que chaque ligne y est vraiment.
+function inSheet(op){
+  if (!raw) return false;
+  if (op.t==='balances') return (raw.soldes||[]).some(r => String(r[8])==='App '+op.id);
+  if (op.t==='income') return (raw.revenus||[]).some(r => String(r[0])===op.id);
+  if (op.t==='body') return (raw.pesees||[]).some(r => String(r[0]).slice(0,10)===op.date && Math.abs(num(String(r[1]))-op.weight) < 0.05);
+  return true;
+}
+function saveBanner(){
+  const L = lastSave, at = L.at.toLocaleTimeString('fr-CA',{ hour:'2-digit', minute:'2-digit' });
+  const pending = L.ops.filter(o => outbox.some(x => x.qid===o.qid));
+  if (pending.length) return `<div class="banner open small">Enregistré à ${at} : ${esc(L.items.join(', '))}. ${sync.state==='err' ? 'Pas encore envoyé à ton Google Sheets : voir le message en haut. Ça repartira tout seul.' : 'Envoi à ton Google Sheets…'}</div>`;
+  const missing = L.ops.filter(o => !inSheet(o));
+  if (missing.length) return `<div class="banner miss small">⚠ Envoyé à ${at}, mais introuvable dans ton Google Sheets : ${esc(missing.map(o => L.label[o.qid]).join(', '))}. Réessaie Enregistrer ; si ça revient, dis-le-moi.</div>`;
+  return `<div class="banner ok small">✓ Bien reçu dans ton Google Sheets (${at}) : ${esc(L.items.join(', '))}.</div>`;
+}
 // Rappel des paiements flexibles (ex. loyer du 1 au 11) : suggestion du jour où le payer, et bouton « payé ».
 function flexHtml(d){
   const out = [], pj = runProjection({ days: 45 }), paid = cfg().flexPaid || {};
@@ -1044,7 +1063,7 @@ function viewJour(){
     <div class="row">${inp('jPw', bw ? f(bw.weight) : '', `class="sm" style="width:110px" placeholder="${lastW.weight ? f(lastW.weight) : 'poids'}" aria-label="Poids en lb"`)} lb <span class="small muted">${bw ? 'pesée faite ✓' : 'facultatif · 1 fois par semaine'}</span></div>
     <details><summary class="small">% gras, masse musculaire (Renpho)</summary><div class="grid3" style="margin-top:8px"><label class="f" for="jBf">% gras${inp('jBf', bw && bw.bf!=null ? f(bw.bf) : '')}</label><label class="f" for="jMu">Muscle (lb)${inp('jMu', bw && bw.muscle!=null ? f(bw.muscle) : '')}</label><label class="f" for="jVi">Viscéral${inp('jVi', bw && bw.visceral!=null ? f(bw.visceral) : '')}</label></div></details>
     <button class="primary" data-act="saveAll">Enregistrer</button>
-    ${lastSave && lastSave.d===d ? `<div class="banner ok small">✓ Enregistré à ${lastSave.at.toLocaleTimeString('fr-CA',{hour:'2-digit',minute:'2-digit'})} : ${esc(lastSave.items.join(', '))}. ${outbox.length ? 'Envoi au Google Sheets en cours…' : sync.state==='err' ? 'Pas encore envoyé : voir le message en haut.' : 'Envoyé au Google Sheets ✓'}</div>` : ''}
+    ${lastSave && lastSave.d===d ? saveBanner() : ''}
     <div class="muted small">Découvert Desjardins : signe moins (ex. −11,70).</div></section>`;
   // Revenus de la journée (liste, suggestions)
   const incToday = (S.incomes||[]).filter(i => i.date===d), lastPay = incToday.filter(i => i.type==='Paye').pop();
@@ -1054,7 +1073,7 @@ function viewJour(){
     ${(() => { const got = incToday.filter(i => i.type!=='Paye'); if (!got.length) return ''; const cand = (S.planned||[]).filter(p => p.kind==='rev' && p.date >= addDays(d,-15) && p.date <= addDays(d,60));
       return cand.map(p => `<div class="small">C’était le revenu prévu « ${esc(p.desc||'revenu')} » (${money0(p.amount)}, ${dday(p.date)}) ? <button class="ghost" data-act="delPlanned" data-id="${esc(p._id)}">Oui, le retirer du plan</button></div>`).join(''); })()}
     ${incomeAdvice(incToday.filter(i => i.type!=='Paye'))}</section>`;
-  h += perfCard(snapToday ? comparePerf(snapToday) : lastPerf());
+  h += snapToday && snapToday.assumed ? `<section class="card"><h2>Résultat vs prévision</h2><p class="small">Tes soldes d’aujourd’hui ont été enregistrés tels que prévus, sans vérification : ils ne sont pas comparés et ne comptent pas dans ton jeu. Retape tes vrais chiffres Desjardins et Capital One, puis Enregistrer.</p></section>` : perfCard(snapToday ? comparePerf(snapToday) : lastPerf());
   return h;
 }
 function afterJour(){
@@ -1069,6 +1088,7 @@ function saveAll(){
   if (document.activeElement) document.activeElement.blur();
   const ops = [], items = [], BAL = ['jD','jC','jW','jI'];
   const touched = id => dirty(id) || (jd.d===d && jd.v[id]!=null);
+  const checked = touched('jD') && touched('jC');   // Desjardins et Capital One vérifiés à la main
   const hasSnap = snapsFull().some(x => x.date===d);
   if (n('jPay')){ ops.push({ t:'income', id:uid('I'), date:d, type:'Paye', amount:n('jPay'), account:'Desjardins', note:'' }); items.push('paye '+money0(n('jPay'))); }
   if (n('jAmt')){ ops.push({ t:'income', id:uid('I'), date:d, type:'Contrat', amount:n('jAmt'), account: ACCLABEL[raw('jAcc') || 'desj'], note: raw('jNote') }); items.push('revenu '+money0(n('jAmt'))); }
@@ -1076,16 +1096,18 @@ function saveAll(){
     if (!n('jPw')){ toast('Indique ton poids pour enregistrer la pesée.'); return; }
     ops.push({ t:'body', date:d, weight:n('jPw'), bf:n('jBf'), muscle:n('jMu'), visceral:n('jVi') }); items.push('poids '+fnum(n('jPw'))+' lb');
   }
-  // Soldes : enregistrés si tu as touché un champ, ou si tu appuies sur Enregistrer sans rien d'autre (= les chiffres affichés sont les bons).
+  // Soldes : enregistrés seulement si tu as touché un champ de solde. Les chiffres pré-remplis non touchés ne vont jamais dans ton Google Sheets.
   const balTouched = BAL.some(touched);
-  if (el('jD') && (balTouched || (!hasSnap && !ops.length))){
+  if (el('jD') && balTouched && !checked){ toast('Tape aussi ton vrai solde '+(touched('jD') ? 'Capital One' : 'Desjardins')+', même s’il est pareil au prévu, pour enregistrer tes soldes.'); return; }
+  if (el('jD') && checked){
     const op = { t:'balances', id:uid('B'), date:d, desj:n('jD'), capone:n('jC'), wsc:n('jW'), wsi:n('jI'), stmtBal:null, minDue:null, dueDate:null };
     if (op.desj==null || op.capone==null){ toast('Desjardins et Capital One sont nécessaires.'); return; }
-    ops.unshift(op); items.unshift(balTouched ? 'soldes' : 'soldes (confirmés tels quels)');
+    ops.unshift(op); items.unshift('soldes');
   }
-  if (!ops.length){ toast('Rien de nouveau à enregistrer : change au moins un chiffre.'); return; }
-  jd = { d:null, v:{} }; sim = null; lastSave = { d, at:new Date(), items };
+  if (!ops.length){ toast('Rien à enregistrer : tape tes vrais soldes (même si c’est le chiffre prévu, retape-le) ou un autre chiffre.'); return; }
+  jd = { d:null, v:{} }; sim = null;
   ops.forEach(op => { op.qid = uid('q'); outbox.push(op); }); lsSet(LS.outbox, outbox);
+  lastSave = { d, at:new Date(), items, ops: ops.map(o => ({ t:o.t, id:o.id, date:o.date, weight:o.weight, qid:o.qid })), label: Object.fromEntries(ops.map((o,i) => [o.qid, items[i]])) };
   rebuild(); scheduleRender(); flush();
   toast('Enregistré : '+items.join(', ')+'.');
 }
@@ -1599,10 +1621,11 @@ function openCardio(date, editId){
       if (a==='del'){ enqueue({ t:'delWorkout', id:b.dataset.id }); closeSheet(); toast('Cardio retiré.'); return; }
       if (a==='save'){
         const k = parseInt(st.kcal,10), x = parseInt(st.max,10), burst = /corde|mountain/i.test(st.type);
-        const note = [k > 0 ? k+' kcal' : '', burst && x > 0 ? 'max '+x+(/corde/i.test(st.type)?' sauts':' reps')+' d’affilée' : '', (st.note||'').trim()].filter(Boolean).join(' · ');
+        const v2 = raw && raw.v >= 2;   // nouveau script : colonnes Calories et Max d'affilée
+        const note = v2 ? (st.note||'').trim() : [k > 0 ? k+' kcal' : '', burst && x > 0 ? 'max '+x+(/corde/i.test(st.type)?' sauts':' reps')+' d’affilée' : '', (st.note||'').trim()].filter(Boolean).join(' · ');
         if (S.workouts.some(w => w._id==='R'+d)) enqueue({ t:'delWorkout', id:'R'+d });
         if (ew) enqueue({ t:'delWorkout', id:ew._id });
-        enqueue({ t:'cardio', id:uid('C'), date:d, type:st.type, min:st.min, note }); closeSheet(); toast(ew ? 'Cardio mis à jour.' : 'Cardio enregistré.'); return; }
+        enqueue({ t:'cardio', id:uid('C'), date:d, type:st.type, min:st.min, note, kcal: k > 0 ? k : '', max: burst && x > 0 ? x : '' }); closeSheet(); toast(ew ? 'Cardio mis à jour.' : 'Cardio enregistré.'); return; }
       draw(el); };
   });
 }
