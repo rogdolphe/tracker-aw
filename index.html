@@ -106,7 +106,8 @@ a.sub{color:inherit;text-decoration:none} a.sub:hover{text-decoration:underline}
 .player .pc-top{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center}
 .ovr{display:grid;place-items:center;width:78px;height:86px;border-radius:14px;background:var(--ink);color:var(--bg);line-height:1}
 .ovr b{font:700 40px var(--display)} .ovr span{font:700 12px var(--display);letter-spacing:.1em;opacity:.8}
-.attrs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 14px;margin:14px 0 8px}
+.grp{border-top:1px solid var(--line);padding-top:8px;margin-top:10px}
+.attrs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px 14px;margin:6px 0 4px}
 .attr{display:grid;grid-template-columns:auto auto 1fr;align-items:baseline;gap:2px 6px}
 .attr .ab{font:700 12px var(--display);color:var(--muted);letter-spacing:.06em} .attr b{font:700 24px var(--display)}
 .attr .bar,.attr>span.muted{grid-column:1/-1}
@@ -578,18 +579,69 @@ let dayCursor = null;
 // ---- Carrière : avatar (notes qui montent et s'usent), match de la semaine, club, stats ----
 // Chaque catégorie a une note de 40 à 99, comme un joueur EA Sports. L'XP de la catégorie nourrit deux réservoirs :
 // la forme (s'use vite) et la base (s'use lentement). Sans activité, la note redescend vers 40.
-const CATS = [
-  { k:'force',    label:'Force',    ab:'FOR', w:.25, hf:28, hs:180, good:200 },
-  { k:'tendons',  label:'Tendons',  ab:'TEN', w:.20, hf:28, hs:180, good:80 },
-  { k:'table',    label:'Table',    ab:'TAB', w:.20, hf:21, hs:150, good:75 },
-  { k:'cardio',   label:'Cardio',   ab:'CAR', w:.15, hf:14, hs:90,  good:150 },
-  { k:'finances', label:'Finances', ab:'FIN', w:.10, hf:14, hs:60,  good:120 },
-  { k:'corps',    label:'Corps',    ab:'COR', w:.10, hf:21, hs:120, good:35 },
+// 13 attributs, regroupés comme une carte de joueur. good = XP/semaine qui mène vers 80 (calculé d'après ton programme pour la muscu).
+const GROUPS = [
+  { k:'aw',   label:'Tir au poignet',       col:'--bad' },
+  { k:'haut', label:'Haut du corps',        col:'--accent' },
+  { k:'bas',  label:'Bas du corps et tronc', col:'--warn' },
+  { k:'cond', label:'Condition',            col:'--good' },
+  { k:'fin',  label:'Budget',               col:'--ink' },
 ];
-const CATCOL = { force:'--accent', tendons:'--warn', cardio:'--good', table:'--bad', finances:'--ink', corps:'--muted', match:'--accent' };
+const CATS = [
+  { k:'poi', g:'aw',   label:'Poignet et pronation', ab:'POI', w:.12, hf:28, hs:180 },
+  { k:'gri', g:'aw',   label:'Prise (grip)',         ab:'GRI', w:.09, hf:28, hs:180 },
+  { k:'tab', g:'aw',   label:'Table',                ab:'TAB', w:.11, hf:21, hs:150, good:75 },
+  { k:'tir', g:'haut', label:'Tirage (dos)',         ab:'TIR', w:.09, hf:28, hs:180 },
+  { k:'bra', g:'haut', label:'Bras (biceps)',        ab:'BRA', w:.08, hf:28, hs:180 },
+  { k:'pou', g:'haut', label:'Poussée (pecs, épaules, triceps)', ab:'POU', w:.07, hf:28, hs:180 },
+  { k:'jam', g:'bas',  label:'Jambes et chaîne arrière', ab:'JAM', w:.06, hf:28, hs:180 },
+  { k:'tro', g:'bas',  label:'Tronc (abdos, gainage)',   ab:'TRO', w:.06, hf:21, hs:150 },
+  { k:'sta', g:'bas',  label:'Stabilité épaules et cou', ab:'STA', w:.05, hf:21, hs:120 },
+  { k:'end', g:'cond', label:'Endurance (nage, vélo…)',  ab:'END', w:.07, hf:14, hs:90, good:150 },
+  { k:'viv', g:'cond', label:'Vivacité (corde, mountain climbers)', ab:'VIV', w:.04, hf:10, hs:60, good:40 },
+  { k:'cor', g:'cond', label:'Composition (poids)',      ab:'COR', w:.06, hf:21, hs:120, good:35 },
+  { k:'fin', g:'fin',  label:'Finances',                 ab:'FIN', w:.10, hf:14, hs:60, good:120 },
+];
+const SHORT = { poi:'Poignet', gri:'Prise', tab:'Table', tir:'Tirage', bra:'Bras', pou:'Poussée', jam:'Jambes', tro:'Tronc', sta:'Stabilité', end:'Endurance', viv:'Vivacité', cor:'Composition', fin:'Finances' };
+const CATCOL = Object.assign({ match:'--muted' }, Object.fromEntries(CATS.map(c => [c.k, GROUPS.find(g => g.k===c.g).col])));
 const FLOOR = 40;
 const wkStart = d => addDays(d, -((parseD(d).getDay()+6)%7));
-const exCat = e => (AW_EX.test(e.name) || e.kind==='band' || e.kind==='bandhold') ? 'tendons' : 'force';
+// Quels muscles travaille chaque exercice (parts qui totalisent 1). Le premier qui correspond gagne.
+const EX_MAP = [
+  [/armwrestling|table|technique/i, { tab:1 }],
+  [/knee raise|leg raise|relevé de genoux|relevé de jambes/i, { tro:.8, gri:.2 }],
+  [/pull.?up|traction|chin/i, { tir:.7, bra:.3 }],
+  [/pulldown|tirage vertical/i, { tir:.6, bra:.4 }],
+  [/\brow\b|tirage horizontal/i, { tir:1 }],
+  [/pronat|supinat/i, { poi:1 }],
+  [/rising|cupping|rise and back|back pressure|side pressure|strap|wrist|poignet/i, { poi:1 }],
+  [/finger|doigt/i, { gri:1 }],
+  [/towel|serviette|hang|suspension/i, { gri:.7, tir:.3 }],
+  [/farmer|fermier/i, { gri:.7, tro:.3 }],
+  [/hammer|marteau/i, { bra:.7, poi:.3 }],
+  [/curl|biceps?\b|bicep/i, { bra:1 }],
+  [/tirage/i, { tir:1 }],
+  [/face.?pull|pull.?apart|external|rotation externe|neck|\bcou\b|birdgd|y.?t.?w|lateral|latéral/i, { sta:1 }],
+  [/windmill/i, { pou:.6, tro:.4 }],
+  [/bench|développé|press|dips|push.?up|pompe|triceps|chest|pec/i, { pou:1 }],
+  [/squat rotation/i, { jam:.5, tro:.5 }],
+  [/back extension|hyperext/i, { jam:.5, tro:.5 }],
+  [/squat|romanian|deadlift|soulevé|lunge|fente|leg|mollet|calf|hip|glute|fessier/i, { jam:1 }],
+  [/plank|gainage|knee raise|crunch|abdo|core|tronc|hollow|dead bug|russian/i, { tro:1 }],
+];
+function exSplit(e){ if (e.kind==='skill') return { tab:1 }; const n = e.name || ''; for (const [rx, m] of EX_MAP) if (rx.test(n)) return m;
+  if (e.kind==='band' || e.kind==='bandhold') return { poi:.5, sta:.5 }; return { pou:.34, tir:.33, jam:.33 }; }
+const mainCat = e => { const m = exSplit(e); return Object.keys(m).sort((a,b) => m[b]-m[a])[0]; };
+const exCat = mainCat;
+const isVivType = t => /corde|mountain|burpee|jump|saut/i.test(t||'');
+// Ce que ton programme donne en XP par semaine dans chaque catégorie (3 séances, 3 séries) : c'est la base d'une note de ~80.
+function programGood(){
+  const P = S.program, g = {}; if (!P) return g;
+  P.rotation.forEach(k => { const ex = P.sessions[k].exercises.filter(e => e.kind!=='cardio'); const units = ex.length || 1;
+    ex.forEach(e => { const m = exSplit(e); Object.keys(m).forEach(c => { g[c] = (g[c]||0) + m[c]*(3*3 + 30/units); }); }); });
+  const f = 3 / Math.max(3, P.rotation.length); Object.keys(g).forEach(c => g[c] *= f);
+  return g;
+}
 const needFor = L => 150 + 50*L;               // XP de carrière pour passer du niveau L à L+1
 function levelOf(xp){ let L = 1, left = xp; while (left >= needFor(L)){ left -= needFor(L); L++; } return { L, into:left, need:needFor(L) }; }
 const clubOK = () => !raw || Array.isArray(raw.club2);
@@ -626,25 +678,29 @@ function xpEvents(){
   if (xpCache && xpCache.v === S._v && xpCache.t === TODAY()) return xpCache.ev;
   const ev = [], add = (date, cat, xp, label) => { if (xp > 0) ev.push({ date, cat, xp:Math.round(xp), label }); };
   S.workouts.forEach(w => {
-    if (isStrength(w)){ add(w.date, 'force', 30, 'Séance '+w.kind);
-      (w.exercises||[]).forEach(e => { if (e.kind!=='cardio') add(w.date, exCat(e), 3*(e.sets||[]).length, e.name); }); }
+    if (isStrength(w)){ const ex = (w.exercises||[]).filter(e => e.kind!=='cardio' && (e.sets||[]).length), units = ex.reduce((a,e) => a + e.sets.length, 0) || 1;
+      ex.forEach(e => { const m = exSplit(e), n = e.sets.length; Object.keys(m).forEach(c => add(w.date, c, m[c]*(3*n + 30*n/units), e.name+' · '+n+' série'+(n>1?'s':''))); }); }
   });
-  const cm = {}; S.workouts.forEach(w => { const m = cardioMin(w); if (m) cm[w.date] = (cm[w.date]||0) + m; });
-  Object.keys(cm).forEach(d => add(d, 'cardio', Math.min(60, cm[d]), cm[d]+' min de cardio'));
+  const cm = {}; S.workouts.forEach(w => { const parts = []; if (w.cardio && w.cardio.min) parts.push([w.cardio.type, w.cardio.min]);
+    (w.exercises||[]).forEach(e => { if (e.kind==='cardio' && e.min) parts.push([e.type || e.name, e.min]); });
+    parts.forEach(([ty, m]) => { const o = cm[w.date] = cm[w.date] || { end:0, viv:0 }; if (isVivType(ty)) o.viv += m; else o.end += m; }); });
+  Object.keys(cm).forEach(d => { const o = cm[d];
+    if (o.end) add(d, 'end', Math.min(90, o.end), o.end+' min d’endurance');
+    if (o.viv) { add(d, 'viv', Math.min(60, 2*o.viv), o.viv+' min de corde / mountain climbers'); add(d, 'end', Math.min(30, o.viv/2), 'Corde / climbers (souffle)'); } });
   prEvents().forEach(p => add(p.date, p.cat, 25, 'Record : '+p.name+' '+p.txt));
   const reached = new Set();
   (S.club||[]).forEach(x => {
-    if (x.type==='Tournoi'){ add(x.date, 'table', 80, 'Tournoi'+(x.note?' : '+x.note:'')); add(x.date, 'table', 20*(x.won||0), (x.won||0)+' match'+((x.won||0)>1?'s':'')+' gagné'+((x.won||0)>1?'s':'')+' en tournoi');
-      if (x.place && x.place <= 3) add(x.date, 'table', ({1:150,2:100,3:60})[x.place], (x.place===1?'1re':x.place+'e')+' place'); }
-    else { add(x.date, 'table', 30, 'Pratique au club'); add(x.date, 'table', 3*Math.min(30, x.matches||0), (x.matches||0)+' matchs de pratique'); }
-    if (x.level && isRival(x.level) && !reached.has(x.level.toLowerCase())){ reached.add(x.level.toLowerCase()); add(x.date, 'table', 50, 'Boss atteint : à la hauteur de '+x.level); }
+    if (x.type==='Tournoi'){ add(x.date, 'tab', 80, 'Tournoi'+(x.note?' : '+x.note:'')); add(x.date, 'tab', 20*(x.won||0), (x.won||0)+' match'+((x.won||0)>1?'s':'')+' gagné'+((x.won||0)>1?'s':'')+' en tournoi');
+      if (x.place && x.place <= 3) add(x.date, 'tab', ({1:150,2:100,3:60})[x.place], (x.place===1?'1re':x.place+'e')+' place'); }
+    else { add(x.date, 'tab', 30, 'Pratique au club'); add(x.date, 'tab', 3*Math.min(30, x.matches||0), (x.matches||0)+' matchs de pratique'); }
+    if (x.level && isRival(x.level) && !reached.has(x.level.toLowerCase())){ reached.add(x.level.toLowerCase()); add(x.date, 'tab', 50, 'Boss atteint : à la hauteur de '+x.level); }
   });
   const snaps = snapsFull(), seen = new Set();
-  snaps.forEach((s, i) => { if (!seen.has(s.date)){ seen.add(s.date); add(s.date, 'finances', 5, 'Soldes entrés'); }
-    const p = snaps[i-1]; if (p && s.capone < p.capone) add(s.date, 'finances', (p.capone - s.capone)/10, 'Carte : −'+money0(p.capone - s.capone)); });
-  const perfDays = new Set(); snaps.forEach(s => { if (perfDays.has(s.date)) return; const pf = comparePerf(s); if (pf && pf.net.state==='ok'){ perfDays.add(s.date); add(s.date, 'finances', 30, 'Soldes à la prévision ou mieux'); } });
-  let low = null; S.body.forEach(b => { add(b.date, 'corps', 10, 'Pesée');
-    if (low!=null && b.weight < low) add(b.date, 'corps', 15*(low - b.weight), 'Nouveau plus bas : '+fnum(b.weight)+' lb'); low = low==null ? b.weight : Math.min(low, b.weight); });
+  snaps.forEach((s, i) => { if (!seen.has(s.date)){ seen.add(s.date); add(s.date, 'fin', 5, 'Soldes entrés'); }
+    const p = snaps[i-1]; if (p && s.capone < p.capone) add(s.date, 'fin', (p.capone - s.capone)/10, 'Carte : −'+money0(p.capone - s.capone)); });
+  const perfDays = new Set(); snaps.forEach(s => { if (perfDays.has(s.date)) return; const pf = comparePerf(s); if (pf && pf.net.state==='ok'){ perfDays.add(s.date); add(s.date, 'fin', 30, 'Soldes à la prévision ou mieux'); } });
+  let low = null; S.body.forEach(b => { add(b.date, 'cor', 10, 'Pesée');
+    if (low!=null && b.weight < low) add(b.date, 'cor', 15*(low - b.weight), 'Nouveau plus bas : '+fnum(b.weight)+' lb'); low = low==null ? b.weight : Math.min(low, b.weight); });
   weeksPlayed().forEach(m => { if (m.done) add(m.end, 'match', m.res==='V' ? 100 : m.res==='N' ? 40 : 0, 'Match de la semaine : '+(m.res==='V'?'victoire':m.res==='N'?'nul':'défaite')+' '+m.score); });
   ev.sort((a,b) => a.date < b.date ? -1 : 1);
   xpCache = { v:S._v, t:TODAY(), ev }; return ev;
@@ -658,7 +714,8 @@ function ratings(){
   ev.forEach(e => { if (e.cat==='match') return; (byDay[e.date] = byDay[e.date] || {})[e.cat] = ((byDay[e.date]||{})[e.cat]||0) + e.xp; });
   const start = [ev[0] && ev[0].date, cfg().trainingStart].filter(Boolean).sort()[0] || t;
   const st = {}; CATS.forEach(c => st[c.k] = { F:0, B:0, kf:Math.pow(.5, 1/c.hf), ks:Math.pow(.5, 1/c.hs) });
-  const score = c => { const s = st[c.k], x = .6*s.F*(1-s.kf)*7 + .4*s.B*(1-s.ks)*7, T = c.good/1.13; return FLOOR + (99-FLOOR)*(1-Math.exp(-Math.max(0,x)/T)); };
+  const pg = programGood(), good = {}; CATS.forEach(c => good[c.k] = c.good || Math.max(25, pg[c.k] || 0));
+  const score = c => { const s = st[c.k], x = .6*s.F*(1-s.kf)*7 + .4*s.B*(1-s.ks)*7, T = good[c.k]/1.13; return FLOOR + (99-FLOOR)*(1-Math.exp(-Math.max(0,x)/T)); };
   const out = {}; CATS.forEach(c => out[c.k] = { now:FLOOR, week:FLOOR, idle:FLOOR, hist:[] });
   const end = addDays(t, 7);
   for (let d = start; d <= end; d = addDays(d, 1)){
@@ -667,7 +724,10 @@ function ratings(){
       if (d <= t && d >= addDays(t,-83)) out[c.k].hist.push(v); });
   }
   const ovr = k => CATS.reduce((a,c) => a + c.w*out[c.k][k], 0);
-  const r = { cats: out, ovr: ovr('now'), ovrWeek: ovr('week'), ovrIdle: ovr('idle'), ovrHist: out.force.hist.map((_,i) => CATS.reduce((a,c) => a + c.w*(out[c.k].hist[i]||FLOOR), 0)) };
+  const r = { cats: out, ovr: ovr('now'), ovrWeek: ovr('week'), ovrIdle: ovr('idle'), ovrHist: out.poi.hist.map((_,i) => CATS.reduce((a,c) => a + c.w*(out[c.k].hist[i]||FLOOR), 0)) };
+  r.groups = {}; GROUPS.forEach(g => { const cs = CATS.filter(c => c.g===g.k), sw = cs.reduce((a,c) => a + c.w, 0), avg = k => cs.reduce((a,c) => a + c.w*out[c.k][k], 0)/sw;
+    r.groups[g.k] = { now: avg('now'), week: avg('week'), hist: out.poi.hist.map((_,i) => cs.reduce((a,c) => a + c.w*(out[c.k].hist[i]||FLOOR), 0)/sw) }; });
+  r.good = good;
   ratingCache = { v:S._v, t, r }; return r;
 }
 
@@ -754,10 +814,15 @@ function viewCareer(){
   // Carte de joueur
   h += `<section class="card player" aria-label="Carte de joueur">
     <div class="pc-top"><div class="ovr"><b>${Math.round(R.ovr)}</b><span>OVR</span></div><div><h2>Gred</h2><div class="small muted">Tir au poignet · ${thisLvl ? 'à la hauteur de '+esc(thisLvl.name) : 'Montreal Titan Arms'}</div><div class="small">Cette semaine ${delta(R.ovr, R.ovrWeek)} · ${fnum(total,0)} XP de carrière (+${fnum(wkXp,0)})</div></div></div>
-    <div class="attrs">${CATS.map(c => { const x = R.cats[c.k]; return `<div class="attr"><span class="ab">${c.ab}</span><b class="num">${Math.round(x.now)}</b><span class="small">${delta(x.now, x.week)}</span><div class="bar"><i style="width:${Math.round((x.now-FLOOR)/(99-FLOOR)*100)}%;background:var(${CATCOL[c.k]})"></i></div><span class="small muted">${c.label}</span></div>`; }).join('')}</div>
+    ${GROUPS.map(g => { const gr = R.groups[g.k], cs = CATS.filter(c => c.g===g.k); return `<div class="grp"><div class="row between"><b class="small">${g.label}</b><span class="small num"><b>${Math.round(gr.now)}</b> ${delta(gr.now, gr.week)}</span></div>
+      <div class="attrs">${cs.map(c => { const x = R.cats[c.k]; return `<div class="attr" title="${esc(c.label)}"><span class="ab">${c.ab}</span><b class="num">${Math.round(x.now)}</b><span class="small">${delta(x.now, x.week)}</span><div class="bar"><i style="width:${Math.round((x.now-FLOOR)/(99-FLOOR)*100)}%;background:var(${g.col})"></i></div><span class="small muted">${esc(SHORT[c.k])}</span></div>`; }).join('')}</div></div>`; }).join('')}
     <div class="small muted">Sans activité d’ici une semaine : OVR ${Math.round(R.ovr)} → ${Math.round(R.ovrIdle)}${(() => { const worst = CATS.map(c => ({ c, d: R.cats[c.k].now - R.cats[c.k].idle })).sort((a,b) => b.d-a.d)[0]; return worst && worst.d >= 0.5 ? ` (surtout ${worst.c.label.toLowerCase()} : −${Math.round(worst.d)})` : ''; })()}.</div>
     <div class="bar big" title="Vers le niveau ${lv.L+1}"><i style="width:${Math.round(lv.into/lv.need*100)}%"></i></div><div class="small muted">Niveau de carrière ${lv.L} · ${fnum(lv.need-lv.into,0)} XP avant le niveau ${lv.L+1}. L’XP ne se perd pas ; les notes, oui.</div>
-    <details><summary class="small">Comment ça marche</summary><div class="small muted" style="margin-top:6px">Les notes vont de 40 à 99. Chaque activité donne de l’XP à sa catégorie, qui monte la note ; le temps l’use. Le cardio s’use le plus vite (moitié de la forme perdue en 2 semaines), la force et les tendons le plus lentement (4 semaines, et une base qui tient des mois). Une semaine solide et régulière mène vers 80 ; plus, vers 90. OVR = moyenne pondérée (force 25 %, tendons 20 %, table 20 %, cardio 15 %, finances 10 %, corps 10 %).<br><br>XP : séance de force +30 et +3 par série · record personnel +25 · cardio +1 par minute (max 60/jour) · pratique au club +30 et +3 par match · tournoi +80, +20 par match gagné, podium jusqu’à +150 · un rival ★ devient ton niveau +50 · soldes entrés +5, à la prévision ou mieux +30, +1 par 10 $ remboursés sur la carte · pesée +10, +15 par lb sous ton plus bas · match de la semaine gagné +100, nul +40.</div></details></section>`;
+    <details><summary class="small">Comment ça marche</summary><div class="small muted" style="margin-top:6px">Les notes vont de 40 à 99. Chaque série donne de l’XP aux muscles que l’exercice travaille (ex. Hammer curl : 70 % bras, 30 % poignet), et le temps l’use : le cardio s’use le plus vite (2 semaines), la force et les tendons le plus lentement (4 semaines, et une base qui tient des mois). Suivre ton programme au complet (3 séances, 3 séries) mène chaque catégorie vers 80 ; plus, vers 90. Si tu modifies ton programme, les cibles s’ajustent.<br><br>
+      ${CATS.map(c => { const ex = S.program ? Array.from(new Set(S.program.rotation.flatMap(k => S.program.sessions[k].exercises.filter(e => e.kind!=='cardio' && exSplit(e)[c.k]).map(e => e.name + (exSplit(e)[c.k] < 1 ? ' ('+Math.round(exSplit(e)[c.k]*100)+' %)' : ''))))) : [];
+        const src = { tab:'pratiques et tournois au club, technique à la table', end:'nage, vélo, Bixi, rameur, marche : 1 XP/min', viv:'corde à sauter, mountain climbers : 2 XP/min', cor:'pesées et nouveaux plus bas', fin:'soldes entrés, soldes à la prévision, carte remboursée' }[c.k];
+        return `<b>${c.ab}</b> ${esc(c.label)} (${Math.round(c.w*100)} % de l’OVR) : ${esc([ex.join(', '), src].filter(Boolean).join(' · ') || '—')}`; }).join('<br>')}
+      <br><br>XP de carrière : chaque série +3, plus +30 par séance réparties sur les exercices · record personnel +25 · pratique au club +30 et +3 par match · tournoi +80, +20 par match gagné, podium jusqu’à +150 · rival ★ atteint +50 · soldes entrés +5, à la prévision ou mieux +30, +1 par 10 $ remboursés · pesée +10, +15 par lb sous ton plus bas · match de la semaine gagné +100, nul +40.</div></details></section>`;
   // Match de la semaine
   h += `<section class="card" aria-label="Match de la semaine"><div class="muted small">Semaine du ${dday(cur.start)} au ${dday(cur.end)} · ${cur.done?'terminé':'en cours, contre ta semaine passée au complet'}</div><div class="row between"><h2>Toi vs toi</h2><span class="pill ${cur.res==='V'?'ok':cur.res==='D'?'miss':'open'}">${cur.done?({V:'Victoire',D:'Défaite',N:'Nul'})[cur.res]+' ':''}${cur.score}</span></div>
     ${cur.rounds.map((r,i) => `<div class="round"><span class="rn">R${i+1}</span><div><b>${r.label}</b>${r.hint?` <span class="muted small">${esc(r.hint)}</span>`:''}<div class="small num">${esc(r.me)} <span class="muted">vs ${esc(r.them)}</span></div></div>${resDot(r.res)}</div>`).join('')}
@@ -812,14 +877,16 @@ function afterCareer(){
   const legend = { position:'bottom', labels:{ color:css('--ink'), boxWidth:10, font:{ size:11 } } };
   const co = document.getElementById('cOvr');
   if (co){ const R = ratings(), n = R.ovrHist.length, labels = R.ovrHist.map((_,i) => dday(addDays(t, -(n-1-i))));
-    charts.push(new Chart(co, { type:'line', data:{ labels, datasets: [{ label:'OVR', data:R.ovrHist, borderColor:css('--ink'), borderWidth:3, pointRadius:0, tension:.3 }].concat(CATS.map(c => ({ label:c.ab, data:R.cats[c.k].hist, borderColor:css(CATCOL[c.k]), borderWidth:1.5, pointRadius:0, tension:.3 }))) },
+    charts.push(new Chart(co, { type:'line', data:{ labels, datasets: [{ label:'OVR', data:R.ovrHist, borderColor:css('--ink'), borderWidth:3, pointRadius:0, tension:.3 }].concat(GROUPS.map(g => ({ label:g.label, data:R.groups[g.k].hist, borderColor:css(g.col), borderWidth:1.5, pointRadius:0, tension:.3 }))) },
       options:{ responsive:true, maintainAspectRatio:false, animation:false, interaction:{ mode:'index', intersect:false }, scales:{ x:axis, y:{ min:FLOOR, max:99, ticks:{ color:css('--muted') }, grid:{ color:css('--line') } } }, plugins:{ legend } } })); }
   const cv = document.getElementById('cXp'); if (!cv) return;
   const labels = [], idx = {};
   for (let i = 0; i < 12; i++){ const s = addDays(s0, 7*i); idx[s] = i; labels.push(dday(s)); }
-  const cats = CATS.map(c => c.k).concat('match'), data = {}; cats.forEach(k => data[k] = new Array(12).fill(0));
-  xpEvents().forEach(e => { const i = idx[wkStart(e.date)]; if (i!=null && data[e.cat]) data[e.cat][i] += e.xp; });
-  charts.push(new Chart(cv, { type:'bar', data:{ labels, datasets: cats.map(k => ({ label: lab[k], data: data[k], backgroundColor: css(CATCOL[k]), borderWidth:0, borderRadius:2 })) },
+  const cats = GROUPS.map(g => g.k).concat('match'), data = {}; cats.forEach(k => data[k] = new Array(12).fill(0));
+  const grpOf = Object.fromEntries(CATS.map(c => [c.k, c.g]));
+  xpEvents().forEach(e => { const i = idx[wkStart(e.date)], k = e.cat==='match' ? 'match' : grpOf[e.cat]; if (i!=null && data[k]) data[k][i] += e.xp; });
+  const glab = Object.assign({ match:'Match de la semaine' }, Object.fromEntries(GROUPS.map(g => [g.k, g.label]))), gcol = Object.assign({ match:'--muted' }, Object.fromEntries(GROUPS.map(g => [g.k, g.col])));
+  charts.push(new Chart(cv, { type:'bar', data:{ labels, datasets: cats.map(k => ({ label: glab[k], data: data[k], backgroundColor: css(gcol[k]), borderWidth:0, borderRadius:2 })) },
     options:{ responsive:true, maintainAspectRatio:false, animation:false, scales:{ x:Object.assign({ stacked:true }, axis), y:{ stacked:true, ticks:{ color:css('--muted') }, grid:{ color:css('--line') } } }, plugins:{ legend } } }));
 }
 
