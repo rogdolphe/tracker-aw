@@ -110,6 +110,7 @@ a.sub{color:inherit;text-decoration:none} a.sub:hover{text-decoration:underline}
 .attr{display:grid;grid-template-columns:auto auto 1fr;align-items:baseline;gap:2px 6px}
 .attr .ab{font:700 12px var(--display);color:var(--muted);letter-spacing:.06em} .attr b{font:700 24px var(--display)}
 .attr .bar,.attr>span.muted{grid-column:1/-1}
+.flexbox{display:grid;gap:8px;margin-top:10px}
 .pe{border-top:1px solid var(--line);padding:8px 0;display:grid;gap:4px}
 .up{color:var(--good);font-weight:700} .down{color:var(--bad);font-weight:700}
 .lvl{font:700 15px var(--display);background:var(--accent);color:var(--accent-ink);padding:6px 10px;border-radius:10px;white-space:nowrap}
@@ -184,9 +185,13 @@ function nextDom(s, dom) {
   }
   return null;
 }
+// Paiement flexible (ex. loyer du 1 au 11) : fenêtre du mois et clé « id|AAAA-MM ».
+const flexKey = (r, s) => r._id + '|' + s.slice(0, 7);
+function flexDeadline(r, s){ const d = parseD(s); return s.slice(0, 8) + String(Math.min(r.until, dim(d.getFullYear(), d.getMonth()))).padStart(2, '0'); }
+function flexStart(r, s){ const d = parseD(s); return s.slice(0, 8) + String(Math.min(r.day, dim(d.getFullYear(), d.getMonth()))).padStart(2, '0'); }
 function desjOut(cfg, rec, s) {
   let t = 0;
-  rec.forEach(r => { if (r.account === 'desj' && recurOn(r, s)) t += r.amount; });
+  rec.forEach(r => { if (r.account === 'desj' && !r.until && recurOn(r, s)) t += r.amount; });
   if (cfg.wsTransfer && cfg.wsTransfer.amount && parseD(s).getDate() === cfg.wsTransfer.day) t += cfg.wsTransfer.amount;
   if (cfg.spendAccount !== 'capone') t += budgetFor(cfg, s);
   return t;
@@ -205,6 +210,11 @@ function project(cfgIn, rec, start, opt) {
   let low = { v: D, date: start.date }, firstNeg = D < 0 ? start.date : null, overLimit = null;
   const warns = [];
   const rows = [{ date: start.date, D, W, C, payIn: 0, payAmt: 0, ev: ['Soldes de départ'] }];
+  // Paiements flexibles : déjà faits (dates connues) ou fenêtre passée au départ = payés pour ce mois.
+  const flex = rec.filter(r => r.until && r.until > r.day), known = cfgIn.flexPaid || {}, fDone = {}, fOn = {};
+  flex.forEach(r => { const k = flexKey(r, start.date); if ((known[k] && known[k] <= start.date) || start.date > flexDeadline(r, start.date)) fDone[k] = true; });
+  const flexNeeds = (from, to, skip) => { let t = 0; flex.forEach(r => { if (r === skip || r.account !== 'desj') return; for (let x = from; x < to; x = addDays(x, 1)){ const fs = flexStart(r, x);
+    if (!fDone[flexKey(r, x)] && (x === fs || (x === from && x > fs && x <= flexDeadline(r, x)))) t += r.amount; } }); return t; };  // réservé pour le 1er jour de la fenêtre (ou tout de suite si elle est ouverte)
   let s = start.date;
   for (let i = 0; i < opt.days; i++) {
     s = addDays(s, 1);
@@ -215,6 +225,7 @@ function project(cfgIn, rec, start, opt) {
     const ex = opt.extra ? opt.extra[s] : null;
     if (ex) { D += ex.desj || 0; W += ex.wsc || 0; C += ex.capone || 0; ev.push('Prévu'); }
     rec.forEach(r => {
+      if (r.until && r.until > r.day) return;
       if (!recurOn(r, s)) return;
       if (r.account === 'desj') D -= r.amount;
       else if (r.account === 'wsc') W -= r.amount;
@@ -226,6 +237,18 @@ function project(cfgIn, rec, start, opt) {
     }
     const sp = (opt.actual && opt.actual[s] != null) ? opt.actual[s] : budgetFor(cfg, s);
     if (cfg.spendAccount === 'capone') C += sp; else D -= sp;
+    flex.forEach(r => {
+      const k = flexKey(r, s); if (fDone[k] || s < flexStart(r, s)) return;
+      let go;
+      if (known[k] && known[k] > start.date) go = s === known[k];            // date réelle connue
+      else if (s >= flexDeadline(r, s)) go = true;                            // dernier jour permis
+      else { const np = nextPayAfter(cfg, s) || addDays(s, 14); let needs = flexNeeds(addDays(s, 1), np, r);
+        for (let x = addDays(s, 1); x < np; x = addDays(x, 1)){ needs += desjOut(cfg, rec, x); const e2 = opt.extra ? opt.extra[x] : null; if (e2 && (e2.desj||0) < 0) needs -= e2.desj; }
+        go = (r.account === 'desj' ? D : r.account === 'wsc' ? W : Infinity) - r.amount - needs - (cfg.buffer || 0) >= 0; }  // assez d'argent jusqu'à la prochaine paye ?
+      if (!go) return;
+      if (r.account === 'desj') D -= r.amount; else if (r.account === 'wsc') W -= r.amount; else if (r.account === 'capone') C += r.amount;
+      fDone[k] = true; fOn[k] = s; ev.push(r.name);
+    });
     if (parseD(s).getDate() === cap.stmtDay) {
       if (C > 0.005) { const it = round2(C * cap.apr / 12); C += it; interest += it; ev.push('Intérêts carte'); }
       minDue = C > 0.005 ? Math.min(round2(C), Math.max(10, round2(C * cap.minPct))) : 0;
@@ -235,6 +258,7 @@ function project(cfgIn, rec, start, opt) {
       const np = nextPayAfter(cfg, s);
       let needs = 0;
       for (let x = addDays(s, 1); x < np; x = addDays(x, 1)){ needs += desjOut(cfg, rec, x); const e2 = opt.extra ? opt.extra[x] : null; if (e2 && (e2.desj||0) < 0) needs -= e2.desj; }
+      needs += flexNeeds(addDays(s, 1), np, null);
       const avail = Math.max(0, D - needs - (cfg.buffer || 0));
       let amt = cap.strategy === 'fixed' ? Math.min(cap.fixed, avail) : avail;
       if (dueDate && dueDate >= s && dueDate < np && paid < minDue) amt = Math.max(amt, minDue - paid);
@@ -252,7 +276,7 @@ function project(cfgIn, rec, start, opt) {
   }
   if (firstNeg) warns.unshift({ date: firstNeg, level: 'bad', kind: 'neg', msg: 'Desjardins sous zéro' });
   if (overLimit) warns.push({ date: overLimit, level: 'bad', msg: 'Capital One dépasse la limite de crédit' });
-  return { rows, interest: round2(interest), paidTotal: round2(paidTotal), zeroDate, low, warns };
+  return { rows, interest: round2(interest), paidTotal: round2(paidTotal), zeroDate, low, warns, flexOn: fOn };
 }
 
 function blockOf(anchor, s) {
@@ -334,7 +358,8 @@ function parseRaw(R){
     wsTransfer:{ amount:+g('VirMontant')||0, day:+g('VirJour')||1 },
     capone:{ apr:+g('Taux')||0, limit:+g('Limite')||0, stmtDay:+g('JourReleve')||15, dueDay:+g('JourEcheance')||11, minPct:0.05, strategy: g('Strategie')==='Montant fixe' ? 'fixed' : 'max', fixed:+g('MontantFixe')||0 },
     buffer:+g('Coussin')||0, blockAnchor:g('DebutBlocs')||TODAY(), trainingStart:g('DebutMuscu')||TODAY(),
-    smoke:{ startTarget: nv(g('FumeeDepart')) }, goalWeight: nv(g('PoidsVise')), carteZero: g('CarteZeroVisee') ? String(g('CarteZeroVisee')).slice(0,10) : null } : null;
+    smoke:{ startTarget: nv(g('FumeeDepart')) }, goalWeight: nv(g('PoidsVise')), carteZero: g('CarteZeroVisee') ? String(g('CarteZeroVisee')).slice(0,10) : null,
+    flexPaid: Object.fromEntries(String(g('PaiementsFaits')||'').split(',').map(x => x.trim().split(':')).filter(a => a.length===2 && /^\d{4}-\d{2}-\d{2}$/.test(a[1])).map(([id,d]) => [id+'|'+d.slice(0,7), d])) } : null;
   // Programme
   const P = { rotation:[], sessions:{}, phases:[] }; let inPh = false;
   R.programme.forEach(r => {
@@ -366,6 +391,8 @@ function parseRaw(R){
   S.balances = R.soldes.map((r,i) => ({ _id:'b'+i, date:String(r[0]), ts:String(r[0])+String(i).padStart(5,'0'), desj:nv(r[1]), wsc:nv(r[2]), wsi:nv(r[3]), capone:nv(r[4]), stmtBal:nv(r[5]), minDue:nv(r[6]), dueDate:sv(r[7]), src:sv(r[8]) })).sort((a,b) => a.ts<b.ts?-1:1);
   const accKey = Object.fromEntries(Object.entries(ACCLABEL).map(([k,v]) => [v,k]));
   S.recurring = R.recurrents.map(r => ({ _id:String(r[0]), name:String(r[1]), amount:+r[2]||0, day:+r[3]||1, account:accKey[r[4]]||'desj', active:String(r[5]).toLowerCase()!=='non', note:String(r[6]||'') }));
+  const flexU = {}; String(reg['PaiementsFlexibles']||'').split(',').forEach(x => { const [id, u] = x.trim().split(':'); if (id && +u) flexU[id] = +u; });
+  S.recurring.forEach(r => { if (flexU[r._id] && flexU[r._id] > r.day) r.until = flexU[r._id]; });
   const comKey = Object.fromEntries(Object.entries(COMMUTE).map(([k,v]) => [v,k]));
   S.days = {}; R.journal.forEach(r => { const d = String(r[0]); const sm = r[2]; const logged = sm!=='' && sm!=null; let cig = false, weed = false;
     if (typeof sm==='number') cig = sm > 0; else if (logged){ const t = String(sm).toLowerCase(); cig = /cig/.test(t); weed = /weed|pot|cannabis/.test(t); }
@@ -846,6 +873,31 @@ function migrateOldClub(){
     enqueue({ t:'club', id, date:d, type:'Pratique', matches:byDay[d].length, level:lvl, won:'', lost:'', place:'', note:'' }); });
 }
 let jd = { d:null, v:{} }, lastSave = null;
+// Rappel des paiements flexibles (ex. loyer du 1 au 11) : suggestion du jour où le payer, et bouton « payé ».
+function flexHtml(d){
+  const out = [], pj = runProjection({ days: 45 }), paid = cfg().flexPaid || {};
+  activeRec().filter(r => r.until).forEach(r => {
+    const months = Array.from(new Set([d.slice(0,7), addDays(d, 4).slice(0,7)]));
+    months.forEach(m => {
+      const ref = m + '-01', ws = flexStart(r, ref), we = flexDeadline(r, ref), k = r._id + '|' + m, mo = parseD(ref).toLocaleDateString('fr-CA', { month:'long' });
+      if (d < addDays(ws, -4) || d > we) return;
+      if (paid[k]) { out.push(`<div class="banner ok small">${esc(r.name)} de ${mo} payé le ${dday(paid[k])} ✓ <button class="ghost" data-act="flexUndo" data-id="${esc(r._id)}" data-v="${m}">Annuler</button></div>`); return; }
+      const on = pj && pj.flexOn ? pj.flexOn[k] : null;
+      let tip = '';
+      if (on && on <= d) tip = 'Tu peux le payer aujourd’hui : Desjardins couvre le reste jusqu’à la prochaine paye.';
+      else if (on && on < we) tip = 'Attends le '+dday(on)+(isPayDay(cfg(), on) ? ' (jour de paye)' : '')+' : le payer avant ferait passer Desjardins sous zéro d’ici la paye.';
+      else if (on) tip = 'Paie-le le '+dday(on)+', dernier jour permis. Même là, surveille tes dépenses d’ici là.';
+      out.push(`<div class="banner open small"><b>${esc(r.name)} de ${mo}</b> · ${money0(r.amount)} · à payer du ${dday(ws)} au ${dday(we)}${tip ? '<br>'+tip : ''}${d >= ws ? `<div style="margin-top:6px"><button data-act="flexPaid" data-id="${esc(r._id)}" data-v="${d}">Je l’ai payé ${d===TODAY()?'aujourd’hui':'ce jour-là'}</button></div>` : ''}</div>`);
+    });
+  });
+  return out.length ? '<div class="flexbox">'+out.join('')+'</div>' : '';
+}
+function setFlexPaid(id, month, date){
+  const cur = Object.assign({}, cfg().flexPaid || {}), lim = addDays(TODAY(), -120).slice(0,7);
+  if (date) cur[id+'|'+month] = date; else delete cur[id+'|'+month];
+  const str = Object.entries(cur).filter(([k]) => k.split('|')[1] >= lim).map(([k,v]) => k.split('|')[0]+':'+v).join(', ');
+  enqueue({ t:'settings', values:{ PaiementsFaits: str } });
+}
 function viewJour(){
   const t = TODAY(), d = dayCursor || t, c = cfg();
   const b = latestBal(), f = v => v==null ? '' : String(v).replace('.',',');
@@ -879,6 +931,7 @@ function viewJour(){
     <div class="muted small">${snapToday ? 'Tes soldes d’aujourd’hui. Corrige-les au besoin, puis Enregistrer.' : sugFrom ? `Pré-rempli avec le <b>prévu pour ${d===t?'aujourd’hui':'ce jour'}</b> : tes soldes du ${esc(dday(sugFrom))}, moins ${money0(sugSpent)} de dépenses simulées et les paiements prévus. Remplace par tes vrais chiffres, puis Enregistrer (si un chiffre est exact, laisse-le).` : 'Entre tes soldes actuels.'}</div>
     <div class="grid2"><label class="f" for="jD">Desjardins${inp('jD', f(sug.desj))}</label><label class="f" for="jC">Capital One (solde + en attente)${inp('jC', f(sug.capone))}</label>
     <label class="f" for="jW">WS chèque${inp('jW', f(sug.wsc))}</label><label class="f" for="jI">WS placements${inp('jI', f(sug.wsi))}</label></div>
+    ${flexHtml(d)}
     <h3>Revenus</h3>
     ${payDay && !payNear ? `<label class="f" for="jPay">C’est jour de paye : montant reçu ($)${inp('jPay','', `placeholder="${f(c.payAmount)} prévus"`)}</label>` : ''}
     <details ${jd.d===d && (jd.v.jAmt||'') ? 'open' : ''}><summary class="small">Argent reçu aujourd’hui (contrat ou autre)</summary><div class="grid3" style="margin-top:8px">
@@ -886,7 +939,7 @@ function viewJour(){
       <label class="f" for="jAcc">Reçu dans<select id="jAcc" data-j="1" data-orig="desj"><option value="desj" ${accSel==='desj'?'selected':''}>Desjardins</option><option value="wsc" ${accSel==='wsc'?'selected':''}>WS chèque</option></select></label>
       <label class="f" for="jNote">Note<input id="jNote" data-j="1" data-orig="" value="${esc(val('jNote',''))}" placeholder="ex. contrat son"></label></div></details>
     <h3>Poids</h3>
-    <div class="row">${inp('jPw', bw ? f(bw.weight) : '', `class="sm" style="width:110px" placeholder="${lastW.weight ? f(lastW.weight) : 'poids'}" aria-label="Poids en lb"`)} lb <span class="small muted">${bw ? 'pesée faite ✓' : 'facultatif · 1 fois par bloc'}</span></div>
+    <div class="row">${inp('jPw', bw ? f(bw.weight) : '', `class="sm" style="width:110px" placeholder="${lastW.weight ? f(lastW.weight) : 'poids'}" aria-label="Poids en lb"`)} lb <span class="small muted">${bw ? 'pesée faite ✓' : 'facultatif · 1 fois par semaine'}</span></div>
     <details><summary class="small">% gras, masse musculaire (Renpho)</summary><div class="grid3" style="margin-top:8px"><label class="f" for="jBf">% gras${inp('jBf', bw && bw.bf!=null ? f(bw.bf) : '')}</label><label class="f" for="jMu">Muscle (lb)${inp('jMu', bw && bw.muscle!=null ? f(bw.muscle) : '')}</label><label class="f" for="jVi">Viscéral${inp('jVi', bw && bw.visceral!=null ? f(bw.visceral) : '')}</label></div></details>
     <button class="primary" data-act="saveAll">Enregistrer</button>
     ${lastSave && lastSave.d===d ? `<div class="banner ok small">✓ Enregistré à ${lastSave.at.toLocaleTimeString('fr-CA',{hour:'2-digit',minute:'2-digit'})} : ${esc(lastSave.items.join(', '))}. ${outbox.length ? 'Envoi au Google Sheets en cours…' : sync.state==='err' ? 'Pas encore envoyé : voir le message en haut.' : 'Envoyé au Google Sheets ✓'}</div>` : ''}
@@ -1109,9 +1162,13 @@ function viewMoney(){
   h += `<button data-act="settings">Paramètres : paye, carte, virement, connexion</button>`;
   return h;
 }
-const recLine = r => `<div class="recline ${r.active?'':'off'}" data-act="recEdit" data-id="${r._id}" role="button" tabindex="0"><div><div>${esc(r.name)}</div>${r.note?`<div class="muted small">${esc(r.note)}</div>`:''}</div><span class="muted small">le ${r.day}</span><span class="num">${money(r.amount)}</span></div>`;
+const recLine = r => `<div class="recline ${r.active?'':'off'}" data-act="recEdit" data-id="${r._id}" role="button" tabindex="0"><div><div>${esc(r.name)}</div>${r.note?`<div class="muted small">${esc(r.note)}</div>`:''}</div><span class="muted small">le ${r.day}${r.until ? ' au '+r.until : ''}</span><span class="num">${money(r.amount)}</span></div>`;
 let lastPj = null;
-function warnHtml(w, pj){ pj = pj || lastPj; const extra = (w.kind==='neg' && pj) ? ' (point bas '+money0(pj.low.v)+' le '+dday(pj.low.date)+')' : ''; return `<div class="banner ${w.level==='bad'?'miss':'open'} small"><b>${dshort(w.date)}</b> : ${esc(w.msg)}${extra}</div>`; }
+function warnHtml(w, pj){ pj = pj || lastPj; const extra = (w.kind==='neg' && pj) ? ' (point bas '+money0(pj.low.v)+' le '+dday(pj.low.date)+')' : '';
+  let tip = '';
+  if (w.kind==='neg' && pj && pj.low.v < 0){ const t = TODAY(), n = Math.max(1, diffDays(t, pj.low.date)); let bud = 0; for (let x = addDays(t,1); x <= pj.low.date; x = addDays(x,1)) bud += budgetFor(cfg(), x);
+    const per = (bud + pj.low.v) / n; tip = per > 0 ? `<br>Pour ne pas toucher à la Capital One : environ <b>${money0(per)} par jour</b> au maximum d’ici le ${dday(pj.low.date)} (au lieu de ${money0(bud/n)}).` : `<br>Même sans dépenser, il manquerait ${money0(-pj.low.v - bud)} : vire de l’argent de WS ou décale un paiement.`; }
+  return `<div class="banner ${w.level==='bad'?'miss':'open'} small"><b>${dshort(w.date)}</b> : ${esc(w.msg)}${extra}${tip}</div>`; }
 function budgetsDiffer(){ const a = cfg().budget, b = sim.budget; return a.sat!==b.sat || a.wed!==b.wed || a.other!==b.other || sim.strategy!==cfg().capone.strategy || (sim.strategy==='fixed' && sim.fixed!==cfg().capone.fixed); }
 function css(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
 const dayNum = s => Math.round(parseD(s).getTime()/864e5);
@@ -1447,12 +1504,17 @@ function openRec(id){
   openSheet(id ? 'Modifier le paiement' : 'Nouveau paiement récurrent', `<label class="f" for="rN">Nom<input id="rN" value="${esc(r.name)}"></label>
     <div class="grid3"><label class="f" for="rA">Montant<input id="rA" inputmode="decimal" value="${String(r.amount).replace('.',',')}"></label><label class="f" for="rD">Jour du mois<input id="rD" inputmode="numeric" value="${r.day}"></label>
     <label class="f" for="rC">Compte<select id="rC">${Object.entries(ACC).map(([k,l]) => `<option value="${k}" ${r.account===k?'selected':''}>${l}</option>`).join('')}</select></label></div>
+    <label class="f" for="rU">Peut attendre jusqu’au (jour) <span class="muted small">facultatif : l’app le paie dès que Desjardins peut le couvrir jusqu’à la paye suivante, sinon au plus tard ce jour-là</span><input id="rU" inputmode="numeric" value="${r.until||''}" placeholder="ex. 11"></label>
     <label class="row" for="rOn"><input id="rOn" type="checkbox" style="width:auto;min-height:0" ${r.active?'checked':''}> Actif (compté dans la projection)</label>
     <label class="f" for="rNote">Note<input id="rNote" value="${esc(r.note||'')}"></label>
     <div class="row"><button class="primary" id="rSave" style="flex:1">Enregistrer</button>${id?'<button id="rDel">Supprimer</button>':''}</div>`, el => {
       el.querySelector('#rSave').onclick = () => { const doc = { name: el.querySelector('#rN').value.trim(), amount: num(el.querySelector('#rA').value), day: Math.min(31, Math.max(1, num(el.querySelector('#rD').value)||1)), account: el.querySelector('#rC').value, active: el.querySelector('#rOn').checked, note: el.querySelector('#rNote').value };
         if (!doc.name || doc.amount==null){ toast('Nom et montant sont nécessaires.'); return; }
-        enqueue({ t:'rec', id: id || uid('r'), name:doc.name, amount:doc.amount, day:doc.day, account:ACCLABEL[doc.account], active: doc.active ? 'Oui' : 'Non', note:doc.note }); closeSheet(); };
+        const rid = id || uid('r'), u = Math.min(31, num(el.querySelector('#rU').value)||0), cur = Object.fromEntries(S.recurring.filter(x => x.until).map(x => [x._id, x.until]));
+        if (u > doc.day) cur[rid] = u; else delete cur[rid];
+        const flexStr = Object.entries(cur).map(([a,b]) => a+':'+b).join(', ');
+        if (flexStr !== S.recurring.filter(x => x.until).map(x => x._id+':'+x.until).join(', ')) enqueue({ t:'settings', values:{ PaiementsFlexibles: flexStr } });
+        enqueue({ t:'rec', id: rid, name:doc.name, amount:doc.amount, day:doc.day, account:ACCLABEL[doc.account], active: doc.active ? 'Oui' : 'Non', note:doc.note }); closeSheet(); };
       const del = el.querySelector('#rDel'); if (del) del.onclick = () => confirmIn(del, 'Confirmer', () => { enqueue({ t:'delRec', id }); closeSheet(); });
     });
 }
@@ -1544,6 +1606,8 @@ document.getElementById('view').addEventListener('click', e => {
   else if (a==='saveAll') saveAll();
   else if (a==='rival') toggleRival(b.dataset.v);
   else if (a==='editProg') openProgEditor(b.dataset.v);
+  else if (a==='flexPaid'){ setFlexPaid(b.dataset.id, b.dataset.v.slice(0,7), b.dataset.v); toast('Noté : payé le '+dday(b.dataset.v)+'. N’oublie pas de mettre ton solde Desjardins à jour.'); }
+  else if (a==='flexUndo') setFlexPaid(b.dataset.id, b.dataset.v, null);
   else if (a==='addPay'){ const v = num((document.getElementById('iPay')||{}).value); if (!v){ toast('Indique le montant reçu.'); return; }
     if (document.activeElement) document.activeElement.blur(); enqueue({ t:'income', id:uid('I'), date: dayCursor||TODAY(), type:'Paye', amount:v, account:'Desjardins', note:'' }); toast('Paye enregistrée.'); }
   else if (a==='addIncome'){ const v = num(document.getElementById('iAmt').value); if (!v){ toast('Indique le montant.'); return; }
