@@ -110,6 +110,15 @@ a.sub{color:inherit;text-decoration:none} a.sub:hover{text-decoration:underline}
 .attr{display:grid;grid-template-columns:auto auto 1fr;align-items:baseline;gap:2px 6px}
 .attr .ab{font:700 12px var(--display);color:var(--muted);letter-spacing:.06em} .attr b{font:700 24px var(--display)}
 .attr .bar,.attr>span.muted{grid-column:1/-1}
+.mhead,.mcal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.mhead span{text-align:center;font-size:11px;color:var(--muted);font-weight:700}
+.mc{display:grid;grid-template-rows:auto 1fr auto;min-height:56px;padding:3px 2px;border:1px solid var(--line);border-radius:8px;background:var(--card);text-align:center;font:inherit;color:inherit;min-width:0}
+.mc .dn{font-size:11px;color:var(--muted);text-align:left;padding-left:2px} .mc .dv{font:700 12px var(--body);white-space:nowrap;overflow:hidden} .mc sup{font-size:8px;color:var(--good)}
+.mc.today{border-color:var(--ink)} .mc.sel{background:var(--ink);color:var(--bg)} .mc.sel .dn{color:var(--bg)} .mc.neg .dv{color:var(--bad)} .mc.sel.neg .dv{color:#ffb4a8}
+.dots2{display:flex;gap:2px;justify-content:center;min-height:6px}
+.md{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:3px} .dots2 .md{margin:0}
+.md.g{background:var(--good)} .md.o{background:var(--warn)} .md.p{background:var(--bad)} .md.b{background:#6b5bd6}
+.mday{margin-top:10px;box-shadow:none;border:1px solid var(--line)}
 .flexbox{display:grid;gap:8px;margin-top:10px}
 .pe{border-top:1px solid var(--line);padding:8px 0;display:grid;gap:4px}
 .up{color:var(--good);font-weight:700} .down{color:var(--bad);font-weight:700}
@@ -218,25 +227,26 @@ function project(cfgIn, rec, start, opt) {
   let s = start.date;
   for (let i = 0; i < opt.days; i++) {
     s = addDays(s, 1);
-    const ev = []; let payIn = 0, payAmt = 0;
+    const ev = [], itm = []; let payIn = 0, payAmt = 0;
     const pay = isPayDay(cfg, s);
     const ov = opt.payOverride ? opt.payOverride[s] : null;
-    if (pay) { const amt = ov != null ? ov : cfg.payAmount; D += amt; payIn = amt; ev.push('Paye'); }
+    if (pay) { const amt = ov != null ? ov : cfg.payAmount; D += amt; payIn = amt; ev.push('Paye'); itm.push({ l:'Paye', a:amt, acc:'desj' }); }
     const ex = opt.extra ? opt.extra[s] : null;
-    if (ex) { D += ex.desj || 0; W += ex.wsc || 0; C += ex.capone || 0; ev.push('Prévu'); }
+    if (ex) { D += ex.desj || 0; W += ex.wsc || 0; C += ex.capone || 0; ev.push('Prévu'); ['desj','wsc','capone'].forEach(k => { if (ex[k]) itm.push({ l:'Prévu', a: k==='capone' ? -ex[k] : ex[k], acc:k, planned:true }); }); }
     rec.forEach(r => {
       if (r.until && r.until > r.day) return;
       if (!recurOn(r, s)) return;
       if (r.account === 'desj') D -= r.amount;
       else if (r.account === 'wsc') W -= r.amount;
       else if (r.account === 'capone') C += r.amount;
-      ev.push(r.name);
+      ev.push(r.name); itm.push({ l:r.name, a:-r.amount, acc:r.account });
     });
     if (cfg.wsTransfer && cfg.wsTransfer.amount && parseD(s).getDate() === cfg.wsTransfer.day) {
-      D -= cfg.wsTransfer.amount; W += cfg.wsTransfer.amount; ev.push('Virement → WS');
+      D -= cfg.wsTransfer.amount; W += cfg.wsTransfer.amount; ev.push('Virement → WS'); itm.push({ l:'Virement Desjardins → WS', a:-cfg.wsTransfer.amount, acc:'desj', move:true });
     }
     const sp = (opt.actual && opt.actual[s] != null) ? opt.actual[s] : budgetFor(cfg, s);
     if (cfg.spendAccount === 'capone') C += sp; else D -= sp;
+    if (sp) itm.push({ l: opt.actual && opt.actual[s] != null ? 'Dépenses (réelles)' : 'Dépenses du jour (budget)', a:-sp, acc:cfg.spendAccount === 'capone' ? 'capone' : 'desj', spend:true });
     flex.forEach(r => {
       const k = flexKey(r, s); if (fDone[k] || s < flexStart(r, s)) return;
       let go;
@@ -247,10 +257,10 @@ function project(cfgIn, rec, start, opt) {
         go = (r.account === 'desj' ? D : r.account === 'wsc' ? W : Infinity) - r.amount - needs - (cfg.buffer || 0) >= 0; }  // assez d'argent jusqu'à la prochaine paye ?
       if (!go) return;
       if (r.account === 'desj') D -= r.amount; else if (r.account === 'wsc') W -= r.amount; else if (r.account === 'capone') C += r.amount;
-      fDone[k] = true; fOn[k] = s; ev.push(r.name);
+      fDone[k] = true; fOn[k] = s; ev.push(r.name); itm.push({ l:r.name, a:-r.amount, acc:r.account, flex:true });
     });
     if (parseD(s).getDate() === cap.stmtDay) {
-      if (C > 0.005) { const it = round2(C * cap.apr / 12); C += it; interest += it; ev.push('Intérêts carte'); }
+      if (C > 0.005) { const it = round2(C * cap.apr / 12); C += it; interest += it; ev.push('Intérêts carte'); itm.push({ l:'Intérêts carte', a:-it, acc:'capone' }); }
       minDue = C > 0.005 ? Math.min(round2(C), Math.max(10, round2(C * cap.minPct))) : 0;
       dueDate = nextDom(s, cap.dueDay); paid = 0;
     }
@@ -263,7 +273,7 @@ function project(cfgIn, rec, start, opt) {
       let amt = cap.strategy === 'fixed' ? Math.min(cap.fixed, avail) : avail;
       if (dueDate && dueDate >= s && dueDate < np && paid < minDue) amt = Math.max(amt, minDue - paid);
       amt = Math.max(0, Math.min(round2(amt), round2(C)));
-      if (amt > 0) { D -= amt; C -= amt; paid += amt; paidTotal += amt; payAmt = amt; ev.push('Paiement carte'); }
+      if (amt > 0) { D -= amt; C -= amt; paid += amt; paidTotal += amt; payAmt = amt; ev.push('Paiement carte'); itm.push({ l:'Paiement Capital One', a:-amt, acc:'desj', move:true, card:true }); }
     }
     if (dueDate === s && paid + 0.005 < minDue)
       warns.push({ date: s, level: 'bad', msg: 'Paiement minimum Capital One non couvert (' + round2(minDue - paid) + ' $ manquants)' });
@@ -272,7 +282,7 @@ function project(cfgIn, rec, start, opt) {
     if (D < low.v) low = { v: D, date: s };
     if (D < 0 && !firstNeg) firstNeg = s;
     if (C > cap.limit + 0.005 && !overLimit) overLimit = s;
-    rows.push({ date: s, D, W, C, payIn, payAmt, ev });
+    rows.push({ date: s, D, W, C, payIn, payAmt, ev, it: itm });
   }
   if (firstNeg) warns.unshift({ date: firstNeg, level: 'bad', kind: 'neg', msg: 'Desjardins sous zéro' });
   if (overLimit) warns.push({ date: overLimit, level: 'bad', msg: 'Capital One dépasse la limite de crédit' });
@@ -1149,7 +1159,7 @@ function viewMoney(){
   const pj = gs ? gs.pj : null; lastPj = pj;
   if (!pj) return h + '<div class="card muted">Entre tes soldes pour voir la prévision.</div>';
   const pays = pj.rows.filter(r => r.payIn), np = pays[0];
-  h += `<section class="card" aria-label="Prévision"><h2>5 · La prévision</h2><div class="muted small">Ce que tes objectifs donnent si tu les suis, à partir de tes soldes du ${dday(b.date)}</div>
+  h += `<section class="card" aria-label="Prévision"><div class="row between"><h2>5 · La prévision</h2><button class="ghost" data-act="month">Voir le mois</button></div><div class="muted small">Ce que tes objectifs donnent si tu les suis, à partir de tes soldes du ${dday(b.date)}</div>
     ${np ? (np.payAmt > 0 ? `<div class="obj"><div class="ic open">$</div><div><b>Paye du ${dday(np.date)} : payer ${money(np.payAmt)} sur Capital One</b><div class="muted small">Calculé pour garder ${money(c.buffer)} de coussin après le loyer, les prélèvements et ton budget jusqu’à la paye suivante.</div></div><span></span></div>`
       : (() => { const n2 = pays.find(r => r.payAmt > 0); return `<div class="obj"><div class="ic na">$</div><div><b>Paye du ${dday(np.date)} : rien sur la carte</b><div class="muted small">Elle sert au découvert, au loyer et au budget jusqu’à la paye suivante.${n2 ? ' Prochain paiement de carte : <b>'+money(n2.payAmt)+'</b> le '+dday(n2.date) : ''}</div></div><span></span></div>`; })()) : ''}
     <div class="tiles">
@@ -1500,6 +1510,70 @@ function openBalances(){
         sim = null; enqueue(doc); closeSheet(); toast('Soldes enregistrés.'); location.hash = 'jour'; };
     });
 }
+// Vue du mois : chaque jour, les soldes (entrés ou prévus), et ce qui entre et sort.
+const compactMoney = v => { const a = Math.abs(v), sg = v < 0 ? '−' : ''; return a >= 1000 ? sg + (a/1000).toFixed(1).replace('.', ',') + 'k' : sg + Math.round(a); };
+function monthData(m){
+  const first = m + '-01', d0 = parseD(first), last = m + '-' + String(dim(d0.getFullYear(), d0.getMonth())).padStart(2, '0');
+  const b = latestBal(), pj = b.date ? runProjection({ days: Math.max(1, diffDays(b.date, last)) }) : null;
+  const rows = {}; if (pj) pj.rows.forEach(r => { rows[r.date] = r; });
+  const days = [];
+  for (let d = first; d <= last; d = addDays(d, 1)){
+    const snap = snapsFull().filter(x => x.date===d).pop(), r = rows[d];
+    const known = !!snap || (b.date && d <= b.date);
+    const inc = S.incomes.filter(i => i.date===d), plan = S.planned.filter(p => p.date===d);
+    let items;
+    if (r && d > b.date) items = r.it.filter(x => !x.planned).concat(plan.map(p => ({ l: p.desc || (p.kind==='rev' ? 'Revenu prévu' : 'Dépense prévue'), a: p.kind==='rev' ? p.amount : -p.amount, acc:p.account, planned:true })));
+    else items = inc.map(i => ({ l: i.type + (i.note ? ' · ' + i.note : ''), a: i.amount, acc: i.account, real:true }));
+    days.push({ d, snap, r: d > (b.date||'') ? r : null, known, items,
+      D: snap ? snap.desj : r ? r.D : null, C: snap ? snap.capone : r ? r.C : null, W: snap ? lastKnown('wsc', snap) : r ? r.W : null });
+  }
+  return { m, first, last, days, pj, b };
+}
+function openMonth(m){
+  let cur = m || TODAY().slice(0, 7), sel = null;
+  const draw = el => {
+    const M = monthData(cur), t = TODAY(), d0 = parseD(M.first);
+    if (!sel || sel.slice(0,7) !== cur) sel = t.slice(0,7) === cur ? t : M.first;
+    const lead = (d0.getDay() + 6) % 7, label = d0.toLocaleDateString('fr-CA', { month:'long', year:'numeric' });
+    const dot = (cls, on) => on ? `<i class="md ${cls}"></i>` : '';
+    const cells = Array(lead).fill('<div></div>').concat(M.days.map(x => {
+      const it = x.items, has = re => it.some(i => re.test(i.l)), pay = it.some(i => i.l==='Paye' || /^Paye/.test(i.l)), card = it.some(i => i.card);
+      const out = it.some(i => i.a < 0 && !i.spend && !i.card && !i.move), plan = it.some(i => i.planned), extra = it.some(i => i.real && !/^Paye/.test(i.l));
+      return `<button class="mc ${x.d===sel?'sel':''} ${x.d===t?'today':''} ${x.D!=null && x.D < 0 ? 'neg' : ''}" data-k="day" data-v="${x.d}" aria-label="${dday(x.d)}${x.D!=null?', Desjardins '+money0(x.D):''}">
+        <span class="dn">${+x.d.slice(8)}</span><span class="dv">${x.D!=null ? compactMoney(x.D) : ''}${x.snap ? '<sup>✓</sup>' : ''}</span>
+        <span class="dots2">${dot('g', pay)}${dot('o', out)}${dot('p', card)}${dot('b', plan || extra)}</span></button>`; })).join('');
+    const x = M.days.find(y => y.d===sel) || M.days[0];
+    const accName = a => ACC[a] || ACCLABEL[a] || '';
+    const detail = `<div class="card mday"><div class="row between"><h3>${esc(dlong(x.d))}</h3><span class="pill ${x.snap ? 'ok' : x.r ? 'open' : 'na'}">${x.snap ? 'soldes entrés' : x.r ? 'prévu' : 'passé'}</span></div>
+      ${x.D!=null ? `<div class="grid3 small"><div><span class="muted">Desjardins</span><br><b class="${x.D<0?'kpi-neg':''}">${money(x.D)}</b></div><div><span class="muted">Capital One</span><br><b>${money(x.C)}</b></div><div><span class="muted">WS chèque</span><br><b>${money(x.W||0)}</b></div></div>` : '<div class="small muted">Pas de soldes entrés ce jour-là.</div>'}
+      ${x.items.length ? x.items.map(i => `<div class="row between small" style="padding:4px 0;border-top:1px solid var(--line)"><span>${esc(i.l)} <span class="muted">· ${esc(accName(i.acc))}${i.flex ? ' · date suggérée' : ''}</span></span><b class="num ${i.a>0?'up':''}">${i.a>0?'+':''}${money(i.a)}</b></div>`).join('') : `<div class="small muted">${x.r ? 'Rien de prévu.' : 'Rien d’entré.'}</div>`}</div>`;
+    // Résumé du mois (jours prévus seulement, plus les revenus déjà reçus)
+    const all = M.days.flatMap(y => y.items), sum = f => all.filter(f).reduce((a,i) => a + i.a, 0);
+    const startD = M.days.find(y => y.D!=null), endD = M.days.slice().reverse().find(y => y.D!=null);
+    const low = M.days.filter(y => y.D!=null).reduce((a,y) => (!a || y.D < a.D) ? y : a, null);
+    const summary = `<div class="card"><h3>Le mois en bref</h3>
+      <div class="row between small"><span>Revenus (payes, contrats, prévus)</span><b class="num up">+${money0(sum(i => i.a > 0))}</b></div>
+      <div class="row between small"><span>Paiements récurrents</span><b class="num">${money0(sum(i => i.a < 0 && !i.spend && !i.card && !i.move && !i.planned && i.acc!=='capone'))}</b></div>
+      <div class="row between small"><span>Dépenses du budget quotidien</span><b class="num">${money0(sum(i => i.spend))}</b></div>
+      <div class="row between small"><span>Dépenses prévues ponctuelles</span><b class="num">${money0(sum(i => i.planned && i.a < 0))}</b></div>
+      <div class="row between small"><span>Payé sur la Capital One</span><b class="num">${money0(-sum(i => i.card))}</b></div>
+      ${startD && endD ? `<div class="row between small" style="border-top:1px solid var(--line);padding-top:6px;margin-top:4px"><span>Desjardins</span><b class="num">${money0(startD.D)} → ${money0(endD.D)}</b></div>
+      <div class="row between small"><span>Capital One</span><b class="num">${money0(startD.C)} → ${money0(endD.C)}</b></div>` : ''}
+      ${low ? `<div class="small ${low.D<0?'kpi-neg':'muted'}">Point bas Desjardins : ${money0(low.D)} le ${dday(low.d)}</div>` : ''}
+      <div class="small muted">Les jours avant tes derniers soldes (${M.b.date ? dday(M.b.date) : '—'}) montrent ce que tu as entré ; les suivants, la prévision avec ton budget actuel.</div></div>`;
+    el.innerHTML = `<div class="row between"><button class="ghost" data-k="nav" data-v="-1" aria-label="Mois précédent">‹</button><h3 style="margin:0;text-transform:capitalize">${esc(label)}</h3><button class="ghost" data-k="nav" data-v="1" aria-label="Mois suivant">›</button></div>
+      <div class="mhead">${['L','M','M','J','V','S','D'].map(x => `<span>${x}</span>`).join('')}</div><div class="mcal">${cells}</div>
+      <div class="row small muted" style="gap:10px;flex-wrap:wrap"><span><i class="md g"></i>Paye</span><span><i class="md o"></i>Paiement</span><span><i class="md p"></i>Carte</span><span><i class="md b"></i>Prévu / reçu</span><span>✓ soldes entrés · montant = Desjardins</span></div>
+      ${detail}${summary}`;
+  };
+  openSheet('Le mois jour par jour', '', el => {
+    draw(el);
+    el.onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return;
+      if (b.dataset.k==='day') sel = b.dataset.v;
+      if (b.dataset.k==='nav'){ const d = parseD(cur + '-15'); d.setMonth(d.getMonth() + (+b.dataset.v)); cur = iso(d).slice(0, 7); sel = null; }
+      draw(el); };
+  });
+}
 function openRec(id){
   const r = S.recurring.find(x => x._id===id) || { name:'', amount:'', day:1, account:'desj', active:true, note:'' };
   openSheet(id ? 'Modifier le paiement' : 'Nouveau paiement récurrent', `<label class="f" for="rN">Nom<input id="rN" value="${esc(r.name)}"></label>
@@ -1607,6 +1681,7 @@ document.getElementById('view').addEventListener('click', e => {
   else if (a==='saveAll') saveAll();
   else if (a==='rival') toggleRival(b.dataset.v);
   else if (a==='editProg') openProgEditor(b.dataset.v);
+  else if (a==='month') openMonth();
   else if (a==='flexPaid'){ setFlexPaid(b.dataset.id, b.dataset.v.slice(0,7), b.dataset.v); toast('Noté : payé le '+dday(b.dataset.v)+'. N’oublie pas de mettre ton solde Desjardins à jour.'); }
   else if (a==='flexUndo') setFlexPaid(b.dataset.id, b.dataset.v, null);
   else if (a==='addPay'){ const v = num((document.getElementById('iPay')||{}).value); if (!v){ toast('Indique le montant reçu.'); return; }
