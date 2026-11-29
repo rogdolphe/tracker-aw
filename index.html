@@ -313,7 +313,7 @@ let raw = lsGet(LS.cache), outbox = lsGet(LS.outbox) || [];
 let sync = { state:'idle', err:'', at:null }, flushing = false;
 const EXLIB = ["Pushups", "Rameur", "Escalier (stepper)", "Natation", "Vélo", "Marche / course", "Pulldown bicep léger", "Birdgd band", "Squat light", "Romanian", "Seated Cable Row", "Arm cupping câble", "Back extension KB", "Farmer’s Carry", "Dumbbell Row", "Hanging knee raise", "Neck exercise", "Front pull apart", "External shoulder", "Rise and back pressure", "Pronate + Press and supinate", "Towel hang / pull", "Pronation strap", "Rising strap", "Side pressure", "Lateral raise band", "Pushups windmill", "Band Pull-apart", "EZ Bar Curl", "Hammer Curl", "Finger Curls", "Short curl bicep", "Mountain Climber", "Squat rotation", "Bench Press", "DB Shoulder Press", "Squat complément léger", "Dips", "Plank", "Towel pull", "Assisted pullup", "Facepull"];
 const COMMUTE = { bixi:'Bixi', metro:'Métro', none:'Aucun' };
-const ACCLABEL = { desj:'Desjardins', wsc:'WS chèque', capone:'Capital One' };
+const ACCLABEL = { desj:'Desjardins', wsc:'WS chèque', capone:'Capital One', cash:'Comptant' };
 const nv = x => (x===''||x==null) ? null : Number(x);
 const sv = x => (x===''||x==null) ? null : String(x);
 function emptyRaw(){ return { journal:[], seances:[], series:[], cardio:[], pesees:[], soldes:[], recurrents:[], reglages:[], programme:[], revenus:[], club:[], club2:[] }; }
@@ -448,7 +448,7 @@ function plannedExtra(after, upto, withRev){
   const ex = {};
   (S.planned||[]).forEach(p => { if (p.date <= after || (upto && p.date > upto)) return; if (p.kind==='rev' && !withRev) return;
     const e = ex[p.date] || (ex[p.date] = { desj:0, wsc:0, capone:0 });
-    if (p.account==='capone') e.capone += p.kind==='rev' ? -p.amount : p.amount; else e[p.account] += p.kind==='rev' ? p.amount : -p.amount; });
+    if (p.account==='capone') e.capone += p.kind==='rev' ? -p.amount : p.amount; else e[p.account==='wsc'?'wsc':'desj'] += p.kind==='rev' ? p.amount : -p.amount; });
   return ex;
 }
 function mergeExtra(a, b){ const o = JSON.parse(JSON.stringify(a||{})); Object.keys(b||{}).forEach(d => { const e = o[d] || (o[d] = { desj:0, wsc:0, capone:0 }); ['desj','wsc','capone'].forEach(k => e[k] = (e[k]||0) + (b[d][k]||0)); }); return o; }
@@ -936,8 +936,9 @@ function viewJour(){
     ${payDay && !payNear ? `<label class="f" for="jPay">C’est jour de paye : montant reçu ($)${inp('jPay','', `placeholder="${f(c.payAmount)} prévus"`)}</label>` : ''}
     <details ${jd.d===d && (jd.v.jAmt||'') ? 'open' : ''}><summary class="small">Argent reçu aujourd’hui (contrat ou autre)</summary><div class="grid3" style="margin-top:8px">
       <label class="f" for="jAmt">Montant${inp('jAmt','')}</label>
-      <label class="f" for="jAcc">Reçu dans<select id="jAcc" data-j="1" data-orig="desj"><option value="desj" ${accSel==='desj'?'selected':''}>Desjardins</option><option value="wsc" ${accSel==='wsc'?'selected':''}>WS chèque</option></select></label>
-      <label class="f" for="jNote">Note<input id="jNote" data-j="1" data-orig="" value="${esc(val('jNote',''))}" placeholder="ex. contrat son"></label></div></details>
+      <label class="f" for="jAcc">Reçu dans<select id="jAcc" data-j="1" data-orig="desj"><option value="desj" ${accSel==='desj'?'selected':''}>Desjardins</option><option value="wsc" ${accSel==='wsc'?'selected':''}>WS chèque</option><option value="cash" ${accSel==='cash'?'selected':''}>Comptant (cash)</option></select></label>
+      <label class="f" for="jNote">Note<input id="jNote" data-j="1" data-orig="" value="${esc(val('jNote',''))}" placeholder="ex. contrat son"></label></div>
+      <div class="muted small">Comptant : de l’argent reçu de quelqu’un et gardé en poche. Il compte comme de l’argent pour tes dépenses. Un retrait au guichet ne s’entre pas ici : il est déjà sorti de Desjardins, donc déjà compté.</div></details>
     <h3>Poids</h3>
     <div class="row">${inp('jPw', bw ? f(bw.weight) : '', `class="sm" style="width:110px" placeholder="${lastW.weight ? f(lastW.weight) : 'poids'}" aria-label="Poids en lb"`)} lb <span class="small muted">${bw ? 'pesée faite ✓' : 'facultatif · 1 fois par semaine'}</span></div>
     <details><summary class="small">% gras, masse musculaire (Renpho)</summary><div class="grid3" style="margin-top:8px"><label class="f" for="jBf">% gras${inp('jBf', bw && bw.bf!=null ? f(bw.bf) : '')}</label><label class="f" for="jMu">Muscle (lb)${inp('jMu', bw && bw.muscle!=null ? f(bw.muscle) : '')}</label><label class="f" for="jVi">Viscéral${inp('jVi', bw && bw.visceral!=null ? f(bw.visceral) : '')}</label></div></details>
@@ -947,7 +948,7 @@ function viewJour(){
   // Revenus de la journée (liste, suggestions)
   const incToday = (S.incomes||[]).filter(i => i.date===d), lastPay = incToday.filter(i => i.type==='Paye').pop();
   if (incToday.length) h += `<section class="card" aria-label="Revenus du jour"><h3>Revenus notés ce jour-là</h3>
-    ${incToday.map(i => `<div class="obj"><div class="ic ok">$</div><div><b>${esc(i.type)} : ${money(i.amount)}</b><div class="muted small">${ACC[i.account]}${i.note?' · '+esc(i.note):''}</div></div><button class="ghost" data-act="delIncome" data-id="${esc(i._id)}" aria-label="Supprimer ce revenu">×</button></div>`).join('')}
+    ${incToday.map(i => `<div class="obj"><div class="ic ok">$</div><div><b>${esc(i.type)} : ${money(i.amount)}</b><div class="muted small">${ACC[i.account] || ACCLABEL[i.account] || ''}${i.note?' · '+esc(i.note):''}</div></div><button class="ghost" data-act="delIncome" data-id="${esc(i._id)}" aria-label="Supprimer ce revenu">×</button></div>`).join('')}
     ${lastPay && Math.abs(lastPay.amount - c.payAmount) >= 1 ? `<div class="small">Ta paye prévue est de ${money(c.payAmount)}. <button class="ghost" data-act="setPay" data-v="${lastPay.amount}">Prévoir ${money(lastPay.amount)} pour les prochaines payes</button></div>` : ''}
     ${(() => { const got = incToday.filter(i => i.type!=='Paye'); if (!got.length) return ''; const cand = (S.planned||[]).filter(p => p.kind==='rev' && p.date >= addDays(d,-15) && p.date <= addDays(d,60));
       return cand.map(p => `<div class="small">C’était le revenu prévu « ${esc(p.desc||'revenu')} » (${money0(p.amount)}, ${dday(p.date)}) ? <button class="ghost" data-act="delPlanned" data-id="${esc(p._id)}">Oui, le retirer du plan</button></div>`).join(''); })()}
