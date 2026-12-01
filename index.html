@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1b2230">
+<meta name="theme-color" content="#441439">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png">
@@ -13,10 +13,14 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <style>
-/* Layout : une colonne mobile, barre d'onglets en bas, feuilles de saisie qui montent du bas. Ton « salle de muscu » : ardoise + orange signal. */
+/* Layout : une colonne mobile, barre d'onglets en bas, feuilles de saisie qui montent du bas.
+   Style « blason » tiré du logo : prune en dégradé (#a46594 → #441439), argent (#eef0f3 → #9ca3ae), lettres condensées espacées. */
 :root{
-  --bg:#f1f2f4; --surface:#ffffff; --ink:#1b2230; --muted:#5f6878; --line:#dde0e6;
-  --accent:#d9480f; --accent-ink:#ffffff; --accent-soft:#fde8dd;
+  --bg:#f4f1f3; --surface:#ffffff; --ink:#2a1424; --muted:#6e6170; --line:#e6dde3;
+  --accent:#74245f; --accent-ink:#ffffff; --accent-soft:#f4e6ef;
+  --plum:linear-gradient(145deg,#a46594 0%,#854074 28%,#5e1d4e 68%,#441439 100%);
+  --silver:linear-gradient(180deg,#f4f5f7 0%,#d5d9df 45%,#a6acb6 55%,#c9cdd4 100%);
+  --silver-ink:#9ca3ae; --glow:rgba(164,101,148,.16); --shadow:0 1px 2px rgba(68,20,57,.06),0 4px 14px rgba(68,20,57,.05);
   --good:#2b8a3e; --good-soft:#e3f4e6; --warn:#b26a00; --warn-soft:#fff1d6; --bad:#c92a2a; --bad-soft:#fde2e2;
   --c-desj:#2f9e44; --c-ws:#7048e8; --c-cap:#d9480f;
   --display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
@@ -24,13 +28,13 @@
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --bg:#12161d; --surface:#1b212b; --ink:#e8ebf0; --muted:#98a1b0; --line:#2c3440;
-  --accent:#ff7a3d; --accent-ink:#1b0c03; --accent-soft:#3a2216;
+  --bg:#160b14; --surface:#21121d; --ink:#f1eaf0; --muted:#ab9ba8; --line:#3a2635;
+  --accent:#d98bc3; --accent-ink:#2a0f22; --accent-soft:#3b1a33; --glow:rgba(164,101,148,.22); --shadow:none;
   --good:#5cc06d; --good-soft:#18301d; --warn:#f0ad3c; --warn-soft:#332611; --bad:#ff6b6b; --bad-soft:#3a1c1e;
   --c-desj:#5cc06d; --c-ws:#a38bff; --c-cap:#ff7a3d; color-scheme:dark;}}
 :root[data-theme="dark"]{
-  --bg:#12161d; --surface:#1b212b; --ink:#e8ebf0; --muted:#98a1b0; --line:#2c3440;
-  --accent:#ff7a3d; --accent-ink:#1b0c03; --accent-soft:#3a2216;
+  --bg:#160b14; --surface:#21121d; --ink:#f1eaf0; --muted:#ab9ba8; --line:#3a2635;
+  --accent:#d98bc3; --accent-ink:#2a0f22; --accent-soft:#3b1a33; --glow:rgba(164,101,148,.22); --shadow:none;
   --good:#5cc06d; --good-soft:#18301d; --warn:#f0ad3c; --warn-soft:#332611; --bad:#ff6b6b; --bad-soft:#3a1c1e;
   --c-desj:#5cc06d; --c-ws:#a38bff; --c-cap:#ff7a3d; color-scheme:dark;}
 *{box-sizing:border-box}
@@ -145,6 +149,36 @@ a.sub{color:inherit;text-decoration:none} a.sub:hover{text-decoration:underline}
 .kpi-neg{color:var(--bad)} .kpi-pos{color:var(--good)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @media (max-width:420px){.grid3{grid-template-columns:1fr 1fr}}
+
+/* ===== Blason : signature visuelle du logo ===== */
+body{background:radial-gradient(120% 60% at 0% 0%,var(--glow),transparent 60%) no-repeat,var(--bg)}
+h1{letter-spacing:.02em}
+h2{letter-spacing:.08em}
+.card{box-shadow:var(--shadow)}
+/* Note OVR : blason argenté (bord) sur fond prune, comme le logo */
+.ovr,.ovr::before{clip-path:polygon(12% 0,88% 0,100% 10%,100% 70%,50% 100%,0 70%,0 10%)}
+.ovr{position:relative;width:80px;height:96px;border-radius:0;background:var(--silver);color:#fff;padding-bottom:14px}
+.ovr::before{content:"";position:absolute;inset:3px;background:var(--plum)}
+.ovr b,.ovr span{position:relative}
+.ovr b{font-size:38px;text-shadow:0 1px 0 rgba(0,0,0,.25)}
+.ovr span{color:#d5d9df;letter-spacing:.18em;opacity:1}
+.player h2{font-size:24px;letter-spacing:.12em}
+/* Niveau : plaque d'argent, lettres prune */
+.lvl{background:var(--silver);color:#441439;box-shadow:inset 0 0 0 1px rgba(68,20,57,.18);letter-spacing:.06em}
+/* Boutons principaux et bouton + : prune en dégradé, liseré argent */
+button.primary{background:var(--plum);border-color:#5e1d4e;color:#fff;letter-spacing:.02em}
+button.primary:hover{filter:brightness(1.08)}
+nav.tabs button.plus{background:var(--plum);color:#fff;box-shadow:0 0 0 2px #d5d9df,0 6px 16px rgba(68,20,57,.35)}
+nav.tabs a[aria-current="page"]{color:var(--accent)}
+nav.tabs a[aria-current="page"] svg{filter:drop-shadow(0 0 6px var(--glow))}
+button.seg[aria-pressed="true"]{background:var(--plum);color:#fff;border-color:#5e1d4e}
+.mc.sel{background:var(--plum);color:#fff} .mc.sel .dn{color:#ead6e4}
+/* Barres de progression : prune, avec un reflet */
+.bar i{background-image:linear-gradient(180deg,rgba(255,255,255,.25),rgba(255,255,255,0))}
+.warmup{border-left:3px solid var(--accent)}
+.sheet{border-top:3px solid #a6acb6}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .ovr span{color:#c9cdd4}}
+.card a:not(.sub),.sheet a:not(.sub){color:var(--accent);text-underline-offset:2px}
 </style>
 </head>
 <body>
