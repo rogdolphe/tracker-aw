@@ -193,8 +193,14 @@ button.seg[aria-pressed="true"]{background:var(--plum);color:#fff;border-color:#
 .wkrow.today .wd b,.wkrow.today .wd span{color:var(--accent)}
 .wkrow.past .wd span{color:var(--muted)}
 .pill.plan{background:transparent;color:var(--accent);box-shadow:inset 0 0 0 1.5px var(--accent);white-space:normal}
+.wkrow .wi .pill{white-space:normal;text-align:left}
 .wkrow .wd i{font:600 10px var(--body);font-style:normal;color:var(--muted);text-transform:uppercase}
 .exl{font-size:12.5px;line-height:1.45;color:var(--ink);opacity:.85}
+.why{display:grid;gap:2px}
+.exfull{display:grid;gap:6px;padding:6px 0}
+.exfull>div{padding-top:6px;border-top:1px solid var(--line)} .exfull>div:first-child{border-top:0;padding-top:0}
+.tap{cursor:pointer} tr.tap:hover td,.histitem.tap:hover{background:var(--accent-soft)}
+.hsum{overflow-wrap:anywhere}
 /* Calendrier lisible */
 .cal2{display:grid;grid-template-columns:48px repeat(7,1fr);gap:3px;max-width:460px;align-items:center}
 .cal2 .ch{text-align:center;font:700 11px var(--display);color:var(--muted);letter-spacing:.06em}
@@ -1350,7 +1356,7 @@ function weekPlan(){
         const pv = buildSession(next, t);
         const ex = pv.exercises.map(x => x.kind==='cardio' ? esc(x.type||x.name)+' '+(x.min||20)+' min'
           : esc(x.name)+' '+x.sets.length+'×'+esc(x.target||'')+(x.kind==='reps' && x.sets[0] && x.sets[0].w ? ' @'+x.sets[0].w : ''));
-        day.plan = { k:'gym', kind:next, txt:'Séance '+next+' — '+P.sessions[next].name, note, ex, back: target < WEEK_TARGET };
+        day.plan = { k:'gym', kind:next, txt:'Séance '+next+' — '+P.sessions[next].name, note, ex, full: d===t ? pv.exercises : null, back: target < WEEK_TARGET };
         str.add(d); next = rot[(rot.indexOf(next)+1) % rot.length]; first = false;
       } else if (!car && (!lastCar || diffDays(lastCar, d) >= 2)){
         // Consignes : pied signalé = nage seulement ; corde sur surface souple ; mountain climbers une fois par semaine au maximum.
@@ -1362,7 +1368,7 @@ function weekPlan(){
     days.push(day);
   }
   const last7 = real.filter(v => v > addDays(t,-7) && v <= t).length;
-  return { days, last7, start: ws, end: we, back: !!(ret && diffDays(ret, t) <= 6 && diffDays(ret, t) >= -WIN_NEXT) };
+  return { days, last7, start: ws, end: we, co, next: nextSessionKind(), back: !!(ret && diffDays(ret, t) <= 6 && diffDays(ret, t) >= -WIN_NEXT) };
 }
 function weekCardHtml(){
   const W = weekPlan(); if (!W) return '';
@@ -1370,9 +1376,18 @@ function weekCardHtml(){
     const dt = parseD(d.date), wd = DOW[dt.getDay()], items = [];
     d.done.forEach(x => items.push(`<span class="pill ok">✓ ${esc(x.txt)}</span>`));
     if (d.plan){
-      if (d.plan.k==='gym') items.push(`<span class="pill plan">Prévu · ${esc(d.plan.txt)}</span>${d.plan.note ? `<div class="small muted">${esc(d.plan.note)}</div>` : ''}<div class="exl">${d.plan.ex.join(' · ')}</div>${d.today ? `<div><button class="primary" data-act="startSession" data-kind="${d.plan.kind}" style="min-height:36px;padding:6px 12px;margin-top:4px">Commencer la séance ${d.plan.kind}</button></div>` : ''}`);
+      if (d.plan.k==='gym' && d.today && d.plan.full) items.push(`<span class="pill plan">Prévu · ${esc(d.plan.txt)}</span>
+        <div class="why">${(W.co.why.length ? W.co.why : ['Rien de spécial : on suit la progression normale.']).map(x => `<div class="small">• ${esc(x)}</div>`).join('')}</div>
+        <div class="exfull">${d.plan.full.map(x => `<div><b>${esc(x.name)}</b> <span class="small">${x.kind==='cardio' ? (x.min||20)+' min' : x.sets.length+' × '+esc(x.target)}${x.kind==='reps' && x.sets[0] && x.sets[0].w ? ' · <b>'+x.sets[0].w+' lb</b>' : ''}</span>${x.hint ? `<div class="muted small">${esc(x.hint)}</div>` : ''}</div>`).join('')}</div>
+        <div><button class="primary" data-act="startSession" data-kind="${d.plan.kind}" style="min-height:40px;padding:8px 14px">Commencer la séance ${d.plan.kind}</button></div>`);
+      else if (d.plan.k==='gym') items.push(`<span class="pill plan">Prévu · ${esc(d.plan.txt)}</span>${d.plan.note ? `<div class="small muted">${esc(d.plan.note)}</div>` : ''}<div class="exl">${d.plan.ex.join(' · ')}</div>`);
       else if (d.plan.k==='car') items.push(`<span class="pill na">Suggestion · ${esc(d.plan.txt)}</span>`);
       else items.push(`<span class="small muted">Repos</span>`);
+    }
+    // Aujourd'hui sans séance de force prévue ni faite : les raisons (récupération, club…) et la possibilité de la faire quand même
+    if (d.today && !(d.plan && d.plan.k==='gym') && !d.done.some(x => x.k==='gym')){
+      if (W.co.why.length) items.push(`<div class="why">${W.co.why.map(x => `<div class="small">• ${esc(x)}</div>`).join('')}</div>`);
+      items.push(`<div><button class="ghost" data-act="startSession" data-kind="${W.next}">Faire quand même la séance ${W.next}</button></div>`);
     }
     if (!items.length) items.push(`<span class="small muted">${d.past ? 'rien de noté' : '—'}</span>`);
     return `<div class="wkrow${d.today ? ' today' : ''}${d.past ? ' past' : ''}"><div class="wd"><b>${d.today ? 'auj.' : wd}</b><span>${dt.getDate()}</span><i>${dt.toLocaleDateString('fr-CA',{month:'short'})}</i></div><div class="wi">${items.join(' ')}</div></div>`;
@@ -1386,36 +1401,59 @@ function weekCardHtml(){
 // ---- Entraînement ----
 function viewTrain(){
   const P = S.program, ph = phaseNow(); if (!P) return '<div class="card muted">Programme non chargé.</div>';
-  const co = coach(TODAY()), t = TODAY();
-  let h = `<header class="top"><div><div class="muted small">Phase ${ph.idx} sur ${P.phases.length} · ${esc(ph.name)} · ${ph.count} séance${ph.count>1?'s':''} depuis le ${dday(cfg().trainingStart)}</div><h1>Muscu</h1></div></header>`;
-  if (co.mode==='done'){
-    const w = S.workouts.filter(x => x.date===t && isStrength(x));
-    h += `<section class="card"><h2>Aujourd’hui</h2><div class="obj"><div class="ic ok">✓</div><div><b>Séance faite</b><div class="muted small">${w.map(x => esc(summarizeWorkout(x))).join(' · ')}</div></div><span></span></div>
-      ${!co.cardioRecent ? `<div class="small">${esc(co.cardioTip)}</div>` : ''}</section>`;
-  } else if (co.mode==='recup'){
-    h += `<section class="card"><h2>Aujourd’hui : récupération</h2>${co.why.map(x => `<div class="small">• ${esc(x)}</div>`).join('')}
-      <div class="muted small">Pour noter : onglet Jour → Cardio (ou Gym si tu fais quand même la séance ${co.kind}).</div></section>`;
-  } else {
-    const pv = buildSession(co.kind);
-    h += `<section class="card" aria-label="Séance suggérée"><div class="muted small">Suggestion pour aujourd’hui</div><h2>Séance ${co.kind} — ${esc(P.sessions[co.kind].name)}</h2>
-      ${(co.why.length ? co.why : ['Rien de spécial : on suit la progression normale.']).map(x => `<div class="small">• ${esc(x)}</div>`).join('')}
-      <div>${pv.exercises.map(x => `<div class="histitem"><div><b>${esc(x.name)}</b> <span class="small">${x.kind==='cardio' ? (x.min||20)+' min' : x.sets.length+' × '+esc(x.target)}${x.kind==='reps' && x.sets[0] && x.sets[0].w ? ' · <b>'+x.sets[0].w+' lb</b>' : ''}</span></div>${x.hint?`<div class="muted small">${esc(x.hint)}</div>`:''}</div>`).join('')}</div>
-      <div class="muted small">Pour la noter : onglet <a href="#jour">Jour</a> → Gym.</div></section>`;
-  }
+  // En-tête : la phase (séries, effort, phase suivante) remplace l'ancienne carte Phase.
+  let h = `<header class="top"><div><div class="muted small">Phase ${ph.idx} sur ${P.phases.length} · ${esc(ph.name)} · ${ph.sets} séries${ph.effort ? ' · effort '+esc(ph.effort) : ''}</div><h1>Muscu</h1>
+    <div class="muted small">${ph.count} séance${ph.count>1?'s':''} depuis le ${dday(cfg().trainingStart)}${ph.next ? ` · phase suivante (${esc(ph.next.name)}) après ${ph.next.from} séances` : ''}${ph.note ? '. '+esc(ph.note) : ''}</div></div></header>`;
+  // 1. Les 7 jours, avec le détail complet de la séance d'aujourd'hui
   h += weekCardHtml();
-  h += `<section class="card"><h3>Phase ${ph.idx} : ${esc(ph.name)}</h3><div class="small">${ph.sets} séries · effort ${esc(ph.effort)}. ${esc(ph.note)}</div>${ph.next?`<div class="muted small">Phase suivante (${esc(ph.next.name)}) après ${ph.next.from} séances. Les jours manqués ne font pas avancer la phase.</div>`:''}</section>`;
-  const recent = S.workouts.filter(w => w.kind!=='repos').slice(-10).reverse();
-  h += `<section class="card"><div class="row between"><h2>Historique</h2><span class="small muted">10 dernières</span></div>${recent.length ? recent.map(w => { const f = feelOf(w), pn = painsOf(w); return `<div class="histitem"><div class="row between"><b>${esc(dshort(w.date))} · ${esc(w.kind==='cardio'?'Cardio':w.kind==='libre'?(w.title||'Libre'):w.kind+' — '+(w.title||''))}</b></div>${f||pn.length?`<div class="row">${f?`<span class="pill ${f==='Dur'?'miss':f==='Facile'?'ok':'na'}">${f}</span>`:''}${pn.map(p => `<span class="pill open">${esc(p)}</span>`).join('')}</div>`:''}<div class="muted small">${esc(summarizeWorkout(w))}</div></div>`; }).join('') : '<p class="muted">Aucune séance encore.</p>'}</section>`;
-  h += `<section class="card"><h2>Programme</h2>${P.rotation.map(k => { const s = P.sessions[k]; return `<details><summary>${k} — ${esc(s.name)}</summary><button class="ghost" data-act="editProg" data-v="${esc(k)}">Modifier la séance ${esc(k)}</button><div class="warmup"><b>Échauffement</b><ul>${s.warmup.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></div><table><tbody>${s.exercises.map(e => `<tr><td>${esc(e.name)}${(e.minPhase||1)>1?` <span class="pill na">dès phase ${e.minPhase}</span>`:''}<div class="muted small">${esc(e.note||'')}</div></td><td class="n">${esc(e.reps)}</td><td class="n">${e.load?e.load+' lb':''}</td></tr>`).join('')}</tbody></table></details>`; }).join('')}<div class="muted small">Ouvre une séance puis « Modifier » pour changer, ajouter, retirer ou réordonner ses exercices. Les charges et les bandes, elles, suivent tes performances toutes seules.</div></section>`;
+  // 2. Charges et tenues : touche une ligne pour voir sa courbe
   const rec = {}, holds = {}; S.workouts.forEach(w => (w.exercises||[]).forEach(e => {
     if (e.kind==='reps') (e.sets||[]).forEach(s => { if (s.w==null) return; const r = rec[e.name] || (rec[e.name] = { best:0, bestR:0, last:null }); if (s.w > r.best || (s.w===r.best && s.r > r.bestR)){ r.best = s.w; r.bestR = s.r; } r.last = { w:s.w, r:s.r, date:w.date }; });
-    if (e.kind==='bandhold' || e.kind==='time') (e.sets||[]).forEach(s => { if (s.t==null) return; const key = e.name+(e.band?' · '+e.band:''); const r = holds[key] || (holds[key] = { best:0, last:null }); r.best = Math.max(r.best, s.t); r.last = { t:s.t, date:w.date }; });
+    if (e.kind==='bandhold' || e.kind==='time') (e.sets||[]).forEach(s => { if (s.t==null) return; const key = e.name+(e.band?' · '+e.band:''); const r = holds[key] || (holds[key] = { best:0, last:null, name:e.name, band:e.band||'' }); r.best = Math.max(r.best, s.t); r.last = { t:s.t, date:w.date }; });
   }));
   const names = Object.keys(rec).sort((a,b) => rec[b].last.date.localeCompare(rec[a].last.date));
-  if (names.length) h += `<section class="card"><h2>Charges</h2><div class="tablewrap"><table><thead><tr><th>Exercice</th><th class="n">Dernière</th><th class="n">Meilleure</th></tr></thead><tbody>${names.map(n => `<tr><td>${esc(n)}</td><td class="n">${rec[n].last.w} × ${rec[n].last.r}<div class="muted small">${dday(rec[n].last.date)}</div></td><td class="n">${rec[n].best} × ${rec[n].bestR}</td></tr>`).join('')}</tbody></table></div></section>`;
+  if (names.length) h += `<section class="card"><div class="row between"><h2>Charges</h2><span class="small muted">touche un exercice pour sa courbe</span></div><div class="tablewrap"><table><thead><tr><th>Exercice</th><th class="n">Dernière</th><th class="n">Meilleure</th><th></th></tr></thead><tbody>${names.map(n => `<tr class="tap" data-act="exCurve" data-v="${esc(n)}" role="button" tabindex="0"><td>${esc(n)}</td><td class="n">${rec[n].last.w} × ${rec[n].last.r}<div class="muted small">${dday(rec[n].last.date)}</div></td><td class="n">${rec[n].best} × ${rec[n].bestR}</td><td class="n muted">›</td></tr>`).join('')}</tbody></table></div></section>`;
   const hn = Object.keys(holds).sort((a,b) => holds[b].last.date.localeCompare(holds[a].last.date));
-  if (hn.length) h += `<section class="card"><h2>Tenues</h2><div class="muted small">Combien de temps tu tiens, par exercice et par bande.</div>${hn.map(n => `<div class="histitem"><b>${esc(n)}</b><div class="small">Dernière : ${holds[n].last.t} s (${dday(holds[n].last.date)}) · meilleure : <b>${holds[n].best} s</b></div></div>`).join('')}</section>`;
+  if (hn.length) h += `<section class="card"><h2>Tenues</h2><div class="muted small">Combien de temps tu tiens, par exercice et par bande. Touche une ligne pour sa courbe.</div>${hn.map(n => `<div class="histitem tap" data-act="exCurve" data-v="${esc(holds[n].name)}" data-band="${esc(holds[n].band)}" role="button" tabindex="0"><b>${esc(n)}</b><div class="small">Dernière : ${holds[n].last.t} s (${dday(holds[n].last.date)}) · meilleure : <b>${holds[n].best} s</b></div></div>`).join('')}</section>`;
+  // 3. Programme
+  h += `<section class="card"><h2>Programme</h2>${P.rotation.map(k => { const s = P.sessions[k]; return `<details><summary>${k} — ${esc(s.name)}</summary><button class="ghost" data-act="editProg" data-v="${esc(k)}">Modifier la séance ${esc(k)}</button><div class="warmup"><b>Échauffement</b><ul>${s.warmup.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></div><table><tbody>${s.exercises.map(e => `<tr><td>${esc(e.name)}${(e.minPhase||1)>1?` <span class="pill na">dès phase ${e.minPhase}</span>`:''}<div class="muted small">${esc(e.note||'')}</div></td><td class="n">${esc(e.reps)}</td><td class="n">${e.load?e.load+' lb':''}</td></tr>`).join('')}</tbody></table></details>`; }).join('')}<div class="muted small">Ouvre une séance puis « Modifier » pour changer, ajouter, retirer ou réordonner ses exercices. Les charges et les bandes, elles, suivent tes performances toutes seules.</div></section>`;
+  // 4. Historique : les 3 dernières visibles, le reste replié
+  const recent = S.workouts.filter(w => w.kind!=='repos').slice(-10).reverse();
+  const item = w => { const f = feelOf(w), pn = painsOf(w); return `<div class="histitem"><div class="row between"><b>${esc(dshort(w.date))} · ${esc(w.kind==='cardio'?'Cardio':w.kind==='libre'?(w.title||'Libre'):w.kind+' — '+(w.title||''))}</b></div>${f||pn.length?`<div class="row">${f?`<span class="pill ${f==='Dur'?'miss':f==='Facile'?'ok':'na'}">${f}</span>`:''}${pn.map(p => `<span class="pill open">${esc(p)}</span>`).join('')}</div>`:''}<div class="muted small hsum">${esc(summarizeWorkout(w))}</div></div>`; };
+  h += `<section class="card"><div class="row between"><h2>Historique</h2><span class="small muted">${recent.length ? 'dernières séances' : ''}</span></div>${recent.length ? recent.slice(0,3).map(item).join('') + (recent.length > 3 ? `<details><summary class="small">Voir les ${recent.length} dernières</summary>${recent.slice(3).map(item).join('')}</details>` : '') : '<p class="muted">Aucune séance encore.</p>'}</section>`;
   return h;
+}
+
+// Courbe d'un exercice : charge la plus lourde et 1RM estimé (charge × (1 + reps/30)) par séance, ou reps / secondes selon le type.
+let curveChart = null;
+function openExCurve(name, band){
+  const pts = [];
+  S.workouts.forEach(w => (w.exercises||[]).forEach(e => {
+    if (e.name!==name || (band && (e.band||'')!==band)) return;
+    const ss = (e.sets||[]); if (!ss.length) return;
+    const hasW = ss.some(x => x.w!=null && x.w > 0), hasT = ss.some(x => x.t!=null);
+    if (hasW) pts.push({ date:w.date, a: Math.max(...ss.filter(x => x.w!=null).map(x => x.w)), b: Math.max(...ss.filter(x => x.w!=null).map(x => x.w*(1+(x.r||0)/30))), txt: ss.map(x => (x.w!=null?x.w+'×':'')+(x.r!=null?x.r:'')).join(', '), u:'lb' });
+    else if (hasT) pts.push({ date:w.date, a: Math.max(...ss.map(x => x.t||0)), b:null, txt: ss.map(x => (x.t||0)+' s').join(', '), u:'s' });
+    else pts.push({ date:w.date, a: Math.max(...ss.map(x => x.r||0)), b:null, txt: ss.map(x => x.r||0).join(', ')+' reps', u:'reps' });
+  }));
+  pts.sort((x,y) => x.date.localeCompare(y.date));
+  if (!pts.length){ openSheet(name, '<p class="muted">Aucune donnée pour cet exercice.</p>'); return; }
+  const u = pts[pts.length-1].u, first = pts[0], last = pts[pts.length-1], best = Math.max(...pts.map(p => p.b!=null ? p.b : p.a));
+  const lab = u==='lb' ? ['Charge la plus lourde (lb)', '1RM estimé (lb)'] : u==='s' ? ['Meilleure tenue (s)'] : ['Meilleure série (reps)'];
+  const chg = last.a - first.a;
+  openSheet(name + (band ? ' · '+band : ''), `<div class="row between"><div><div class="small muted">Depuis le ${dday(first.date)}</div><b style="font-size:24px">${chg >= 0 ? '+' : '−'}${fnum(Math.abs(chg), 0)} ${u}</b></div><div style="text-align:right"><div class="small muted">Meilleur${u==='lb' ? ' 1RM estimé' : ''}</div><b style="font-size:24px">${fnum(best, 0)} ${u}</b></div></div>
+    <div class="chart" style="height:220px">${typeof Chart==='undefined' ? '<p class="muted small">Graphique indisponible hors ligne.</p>' : '<canvas id="cEx" aria-label="Courbe de l’exercice"></canvas>'}</div>
+    ${u==='lb' ? '<p class="small muted">Le 1RM estimé combine charge et répétitions : 8 × 100 lb et 5 × 110 lb donnent à peu près le même. S’il monte, tu progresses, même quand la charge ne bouge pas.</p>' : ''}
+    <h3>Séances</h3>${pts.slice(-8).reverse().map(p => `<div class="row between small" style="padding:4px 0;border-top:1px solid var(--line)"><span>${dday(p.date)}</span><span>${esc(p.txt)}</span></div>`).join('')}`, el => {
+    if (typeof Chart==='undefined') return; const cv = el.querySelector('#cEx'); if (!cv) return;
+    if (curveChart){ try { curveChart.destroy(); } catch(e){} }
+    const ds = [{ label: lab[0], data: pts.map(p => p.a), borderColor: css('--accent'), backgroundColor: css('--accent'), borderWidth: 2.5, pointRadius: 3, tension: .25 }];
+    if (u==='lb') ds.push({ label: lab[1], data: pts.map(p => Math.round(p.b)), borderColor: css('--muted'), borderDash: [5,4], borderWidth: 1.5, pointRadius: 0, tension: .25 });
+    curveChart = new Chart(cv, { type:'line', data:{ labels: pts.map(p => dday(p.date)), datasets: ds },
+      options:{ responsive:true, maintainAspectRatio:false, animation:false, interaction:{ mode:'index', intersect:false },
+        scales:{ x:{ ticks:{ color:css('--muted'), maxRotation:0, autoSkip:true, maxTicksLimit:6 }, grid:{ display:false } }, y:{ ticks:{ color:css('--muted') }, grid:{ color:css('--line') } } },
+        plugins:{ legend:{ position:'bottom', labels:{ color:css('--ink'), boxWidth:10, font:{ size:11 } } } } } });
+  });
 }
 function summarizeWorkout(w){
   if (w.kind==='cardio' && w.cardio) return w.cardio.type+(w.cardio.min!=null?' · '+w.cardio.min+' min':'')+(w.cardio.kcal?' · '+w.cardio.kcal+' kcal':'')+(w.cardio.maxRun?' · max '+w.cardio.maxRun+(/corde/i.test(w.cardio.type)?' sauts':' reps')+' d’affilée':'')+(w.note?' · '+w.note:'');
@@ -2033,6 +2071,7 @@ document.getElementById('view').addEventListener('click', e => {
   if (a==='startSession') openSession(b.dataset.kind, currentTab()==='jour' ? (dayCursor||TODAY()) : TODAY());
   else if (a==='cardio') openCardio();
   else if (a==='ladder') openLadder(b.dataset.k);
+  else if (a==='exCurve') openExCurve(b.dataset.v, b.dataset.band || '');
   else if (a==='balances') openBalances();
   else if (a==='body') openBody();
   else if (a==='settings') openSettings();
