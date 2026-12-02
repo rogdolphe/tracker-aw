@@ -1329,7 +1329,7 @@ function weekPlan(){
   const lastBefore = d => { let x = null; str.forEach(v => { if (v < d && (!x || v > x)) x = v; }); return x; };
   const countPrev = d => { let n = 0; str.forEach(v => { if (v >= addDays(d,-6) && v < d) n++; }); return n; };
   let lastCar = (S.workouts.filter(w => isCardio(w) && w.date < ws).pop() || {}).date || null;
-  let next = nextSessionKind(), first = true;
+  let next = nextSessionKind(), first = true, mcPlanned = false;
   const days = [];
   for (let d = ws; d <= we; d = addDays(d, 1)){
     const wk = on(d), sw = wk.filter(isStrength), car = wk.reduce((a,w) => a + cardioMin(w), 0), club = isClubDay(d), rest = wk.some(w => w.kind==='repos');
@@ -1353,7 +1353,10 @@ function weekPlan(){
         day.plan = { k:'gym', kind:next, txt:'Séance '+next+' — '+P.sessions[next].name, note, ex, back: target < WEEK_TARGET };
         str.add(d); next = rot[(rot.indexOf(next)+1) % rot.length]; first = false;
       } else if (!car && (!lastCar || diffDays(lastCar, d) >= 2)){
-        day.plan = { k:'car', txt: co.footPain ? 'Cardio : nage 20 à 30 min' : 'Cardio 20 à 30 min (nage, vélo ou corde)' }; lastCar = d;
+        // Consignes : pied signalé = nage seulement ; corde sur surface souple ; mountain climbers une fois par semaine au maximum.
+        const opts = co.footPain ? ['nage'] : ['nage', 'vélo', 'corde sur surface souple'].concat(co.mcWeek || mcPlanned ? [] : ['mountain climbers']);
+        day.plan = { k:'car', txt:'Cardio 20 à 30 min : '+opts.join(', ')+(co.footPain ? ' (pied signalé)' : '') };
+        if (!co.footPain && !co.mcWeek) mcPlanned = true; lastCar = d;
       } else if (!wk.length && !club) day.plan = { k:'rep', txt:'Repos' };
     }
     days.push(day);
@@ -1377,7 +1380,7 @@ function weekCardHtml(){
   return `<section class="card" aria-label="7 jours"><div class="row between"><h2>7 jours</h2><span class="small muted">du ${dday(W.start)} au ${dday(W.end)}</span></div>
     <div class="small"><b>${W.last7}</b> séance${W.last7 > 1 ? 's' : ''} de force ces 7 derniers jours · objectif ${W.back ? '2 (semaine de reprise)' : WEEK_TARGET}</div>
     <div class="wk">${rows}</div>
-    <details class="small muted"><summary>Comment le plan est fait</summary>La fenêtre montre les 2 derniers jours, aujourd’hui et les 4 prochains, et avance d’un jour chaque jour. Le plan part de ce que tu as vraiment fait et se recalcule à chaque séance notée : au plus ${WEEK_TARGET} séances de force sur 7 jours (2 la première semaine après 10 jours ou plus sans force), au moins un jour de pause entre deux, jamais trois jours de suite, et la rotation ${S.program.rotation.join(' → ')} reprend où tu l’as laissée. Les jours sans force, il suggère du cardio si le dernier date de 2 jours ou plus. Les exercices et charges affichés sont ceux qu’on te proposerait aujourd’hui ; ils se recalculent au moment de commencer la séance (mêmes charges après 5 jours sans force, reprise douce après 10 jours, +5 lb là où tu as atteint le haut de la fourchette).</details></section>`;
+    <details class="small muted"><summary>Comment le plan est fait</summary>La fenêtre montre les 2 derniers jours, aujourd’hui et les 4 prochains, et avance d’un jour chaque jour. Le plan part de ce que tu as vraiment fait et se recalcule à chaque séance notée : au plus ${WEEK_TARGET} séances de force sur 7 jours (2 la première semaine après 10 jours ou plus sans force), au moins un jour de pause entre deux, jamais trois jours de suite, et la rotation ${S.program.rotation.join(' → ')} reprend où tu l’as laissée. Les jours sans force, il suggère du cardio si le dernier date de 2 jours ou plus : nage, vélo ou corde sur surface souple, mountain climbers une fois par semaine au maximum, et nage seulement si tu as signalé une douleur au pied. Le cardio se note dans Jour → Cardio, en minutes. Les exercices et charges affichés sont ceux qu’on te proposerait aujourd’hui ; ils se recalculent au moment de commencer la séance (mêmes charges après 5 jours sans force, reprise douce après 10 jours, +5 lb là où tu as atteint le haut de la fourchette).</details></section>`;
 }
 
 // ---- Entraînement ----
@@ -1400,7 +1403,6 @@ function viewTrain(){
       <div class="muted small">Pour la noter : onglet <a href="#jour">Jour</a> → Gym.</div></section>`;
   }
   h += weekCardHtml();
-  h += `<section class="card"><div class="row between"><h2>Cardio</h2></div><div class="small">${esc(co.cardioTip)}</div><div class="muted small">Se note dans Jour → Cardio, en minutes. Mountain climbers : une fois par semaine au maximum. Corde : surface souple, attention au pied gauche.</div></section>`;
   h += `<section class="card"><h3>Phase ${ph.idx} : ${esc(ph.name)}</h3><div class="small">${ph.sets} séries · effort ${esc(ph.effort)}. ${esc(ph.note)}</div>${ph.next?`<div class="muted small">Phase suivante (${esc(ph.next.name)}) après ${ph.next.from} séances. Les jours manqués ne font pas avancer la phase.</div>`:''}</section>`;
   const recent = S.workouts.filter(w => w.kind!=='repos').slice(-10).reverse();
   h += `<section class="card"><div class="row between"><h2>Historique</h2><span class="small muted">10 dernières</span></div>${recent.length ? recent.map(w => { const f = feelOf(w), pn = painsOf(w); return `<div class="histitem"><div class="row between"><b>${esc(dshort(w.date))} · ${esc(w.kind==='cardio'?'Cardio':w.kind==='libre'?(w.title||'Libre'):w.kind+' — '+(w.title||''))}</b></div>${f||pn.length?`<div class="row">${f?`<span class="pill ${f==='Dur'?'miss':f==='Facile'?'ok':'na'}">${f}</span>`:''}${pn.map(p => `<span class="pill open">${esc(p)}</span>`).join('')}</div>`:''}<div class="muted small">${esc(summarizeWorkout(w))}</div></div>`; }).join('') : '<p class="muted">Aucune séance encore.</p>'}</section>`;
