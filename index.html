@@ -179,6 +179,31 @@ button.seg[aria-pressed="true"]{background:var(--plum);color:#fff;border-color:#
 .sheet{border-top:3px solid #a6acb6}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .ovr span{color:#c9cdd4}}
 .card a:not(.sub),.sheet a:not(.sub){color:var(--accent);text-underline-offset:2px}
+/* Semaine en cours */
+.wk{display:grid}
+.wkrow{display:grid;grid-template-columns:46px 1fr;gap:10px;align-items:start;padding:8px 6px;border-top:1px solid var(--line)}
+.wkrow:first-child{border-top:0}
+.wkrow .wd{display:grid;justify-items:center;line-height:1.1}
+.wkrow .wd b{font:700 12px var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.wkrow .wd span{font:700 22px var(--display)}
+.wkrow .wi{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:30px}
+.wkrow .wi>div{flex-basis:100%}
+.wkrow.today{background:var(--accent-soft);border-radius:10px;border-top-color:transparent}
+.wkrow.today+.wkrow{border-top-color:transparent}
+.wkrow.today .wd b,.wkrow.today .wd span{color:var(--accent)}
+.wkrow.past .wd span{color:var(--muted)}
+.pill.plan{background:transparent;color:var(--accent);box-shadow:inset 0 0 0 1.5px var(--accent);white-space:normal}
+/* Calendrier lisible */
+.cal2{display:grid;grid-template-columns:48px repeat(7,1fr);gap:3px;max-width:460px;align-items:center}
+.cal2 .ch{text-align:center;font:700 11px var(--display);color:var(--muted);letter-spacing:.06em}
+.cal2 .cw{font-size:11px;color:var(--muted);white-space:nowrap}
+.cal2 .cd{position:relative;aspect-ratio:1;border-radius:5px;background:var(--line);display:grid;place-items:center;min-width:0}
+.cal2 .cd i{position:absolute;top:2px;left:4px;font:600 9px var(--body);font-style:normal;opacity:.75}
+.cal2 .cd b{font:700 14px var(--display);color:#fff}
+.cal2 .cal-gym i,.cal2 .cal-club i,.cal2 .cal-car i{color:#fff;opacity:.85}
+.cal2 .cal-none{opacity:.55}
+.cal2 .cal-fut{background:transparent!important;box-shadow:inset 0 0 0 1px var(--line)}
+.cal2 .now{box-shadow:0 0 0 2px var(--accent)}
 </style>
 </head>
 <body>
@@ -980,7 +1005,7 @@ function viewCareer(){
   h += `<section class="card" aria-label="Statistiques"><h2>Stats</h2>
     <div class="tiles"><div class="tile"><span class="lab">Séances</span><b>${tot.sess}</b><span class="small muted">${tot.sets} séries</span></div><div class="tile"><span class="lab">Cardio</span><b>${fnum(tot.cardio,0)} min</b></div><div class="tile"><span class="lab">Club</span><b>${mTot}</b><span class="small muted">matchs</span></div><div class="tile"><span class="lab">Records</span><b>${tot.prs}</b></div></div>
     <h3>Tes notes, 12 dernières semaines</h3><div class="chart" style="height:210px"><canvas id="cOvr" aria-label="Évolution des notes"></canvas></div>
-    <h3>Calendrier</h3>${calendarHtml()}
+    <h3>Calendrier, 8 dernières semaines</h3>${calendarHtml()}
     <h3>XP par semaine</h3><div class="chart" style="height:200px"><canvas id="cXp" aria-label="XP par semaine et par catégorie"></canvas></div>
     ${(() => { const p = prEvents().slice(-5).reverse(); return p.length ? `<h3>Derniers records</h3>${p.map(p => `<div class="histitem"><div class="row between"><b>${esc(p.name)}</b><span class="small muted">${dday(p.date)}</span></div><div class="small">${esc(p.txt)}</div></div>`).join('')}` : ''; })()}</section>`;
   // Badges
@@ -991,12 +1016,16 @@ function viewCareer(){
   return h;
 }
 function calendarHtml(){
-  const t = TODAY(), s0 = addDays(wkStart(t), -77), cells = [];
-  for (let i = 0; i < 84; i++){ const d = addDays(s0, i), ws = S.workouts.filter(w => w.date===d);
-    const k = d > t ? 'fut' : isClubDay(d) ? 'club' : ws.some(isStrength) ? 'gym' : ws.some(w => cardioMin(w) > 0) ? 'car' : ws.some(w => w.kind==='repos') ? 'rep' : 'none';
-    cells.push(`<i class="cal-${k}" title="${dday(d)}"></i>`); }
-  return `<div class="cal" role="img" aria-label="Calendrier des 12 dernières semaines">${cells.join('')}</div>
-    <div class="row small muted" style="gap:12px;margin-top:6px"><span><i class="lg cal-gym"></i>Gym</span><span><i class="lg cal-club"></i>Club</span><span><i class="lg cal-car"></i>Cardio</span><span><i class="lg cal-rep"></i>Repos</span></div>`;
+  // Une ligne par semaine (lundi → dimanche), le numéro du jour dans chaque case, la couleur dit ce que tu as fait.
+  const t = TODAY(), s0 = addDays(wkStart(t), -7*7), rows = [];
+  for (let w = 0; w < 8; w++){ const ws = addDays(s0, 7*w), cells = [];
+    for (let i = 0; i < 7; i++){ const d = addDays(ws, i), wk = S.workouts.filter(x => x.date===d);
+      const k = d > t ? 'fut' : isClubDay(d) ? 'club' : wk.some(isStrength) ? 'gym' : wk.some(x => cardioMin(x) > 0) ? 'car' : wk.some(x => x.kind==='repos') ? 'rep' : 'none';
+      const g = wk.find(isStrength), lab = k==='gym' ? (g.kind==='libre' ? 'L' : g.kind) : '';
+      cells.push(`<span class="cd cal-${k}${d===t ? ' now' : ''}" title="${dshort(d)}"><i>${parseD(d).getDate()}</i>${lab ? `<b>${lab}</b>` : ''}</span>`); }
+    rows.push(`<span class="cw">${dday(ws)}</span>${cells.join('')}`); }
+  return `<div class="cal2" role="table" aria-label="Calendrier des 8 dernières semaines"><span></span>${['L','M','M','J','V','S','D'].map(x => `<span class="ch">${x}</span>`).join('')}${rows.join('')}</div>
+    <div class="row small muted" style="gap:12px;margin-top:6px"><span><i class="lg cal-gym"></i>Force (lettre = séance)</span><span><i class="lg cal-club"></i>Club</span><span><i class="lg cal-car"></i>Cardio</span><span><i class="lg cal-rep"></i>Repos</span></div>`;
 }
 // Échelle d'une catégorie : l'XP totale qu'il faut pour chaque note, et où tu en es.
 function openLadder(k){
@@ -1281,6 +1310,73 @@ function coach(d){
   return { kind: nextSessionKind(), mode, gap, last, feel, pains, adj, why, cardioTip, footPain, mcWeek, cardioRecent };
 }
 
+// ---- Semaine en cours : ce qui est fait, et ce qui est prévu pour les jours qui restent ----
+// Le plan se recalcule à chaque ouverture : il part de ce que tu as vraiment fait.
+// Règles : WEEK_TARGET séances de force par semaine, un jour de pause entre deux quand il reste assez de jours,
+// jamais trois jours de force de suite, la rotation A → B → C reprend où tu l'as laissée.
+// Les jours sans force : cardio suggéré si le dernier date de 2 jours ou plus, sinon repos.
+const WEEK_TARGET = 3;
+function weekPlan(){
+  const P = S.program; if (!P) return null;
+  const t = TODAY(), ws = wkStart(t), we = addDays(ws, 6), rot = P.rotation, co = coach(t);
+  const on = d => S.workouts.filter(w => w.date===d);
+  const strDay = new Set(S.workouts.filter(isStrength).map(w => w.date));
+  let lastStr = (S.workouts.filter(w => isStrength(w) && w.date < ws).pop() || {}).date || null;
+  let lastCar = (S.workouts.filter(w => isCardio(w) && w.date < ws).pop() || {}).date || null;
+  let next = nextSessionKind(), done = 0, planned = 0, firstPlan = true;
+  const realLast = (S.workouts.filter(isStrength).pop() || {}).date || null;
+  // Semaine de reprise (10 jours ou plus sans force avant la première séance de la semaine) : 2 séances au lieu de 3.
+  const firstThisWeek = (S.workouts.find(w => isStrength(w) && w.date >= ws) || {}).date || t;
+  const back = lastStr && diffDays(lastStr, firstThisWeek) >= 10, target = back ? Math.min(2, WEEK_TARGET) : WEEK_TARGET;
+  const days = [];
+  for (let d = ws; d <= we; d = addDays(d, 1)){
+    const wk = on(d), str = wk.filter(isStrength), car = wk.reduce((a,w) => a + cardioMin(w), 0), club = isClubDay(d), rest = wk.some(w => w.kind==='repos');
+    const day = { date:d, today: d===t, past: d < t, done:[], plan:null };
+    str.forEach(w => day.done.push({ k:'gym', txt:(w.kind==='libre' ? 'Séance libre' : 'Séance '+w.kind)+' · '+setsOf(w)+' séries' }));
+    if (car) day.done.push({ k:'car', txt:'Cardio '+fnum(car, 0)+' min' });
+    if (club) day.done.push({ k:'club', txt:'Club' });
+    if (rest && !str.length && !car && !club) day.done.push({ k:'rep', txt:'Repos' });
+    if (str.length){ done++; lastStr = d; }
+    if (car) lastCar = d;
+    if (d >= t && !str.length && !rest){
+      const remaining = target - done - planned, daysLeft = diffDays(d, we) + 1, gap = lastStr ? diffDays(lastStr, d) : 99;
+      const twoBefore = lastStr===addDays(d,-1) && (strDay.has(addDays(d,-2)) || days.some(x => x.date===addDays(d,-2) && x.plan && x.plan.k==='gym'));
+      const recupToday = d===t && co.mode==='recup';
+      if (remaining > 0 && !twoBefore && !recupToday && (gap >= 2 || remaining >= daysLeft)){
+        let note = '';
+        if (firstPlan){ const g = realLast ? diffDays(realLast, d) : null;
+          note = g==null ? 'première séance : on commence léger' : g >= 10 ? 'reprise douce : charges −10 %, une série de moins' : g >= 5 ? 'mêmes charges que la dernière fois' : ''; }
+        day.plan = { k:'gym', kind:next, txt:'Séance '+next+' — '+P.sessions[next].name, note };
+        next = rot[(rot.indexOf(next)+1) % rot.length]; planned++; lastStr = d; firstPlan = false;
+      } else if (!car && (!lastCar || diffDays(lastCar, d) >= 2)){
+        day.plan = { k:'car', txt: co.footPain ? 'Cardio : nage 20 à 30 min' : 'Cardio 20 à 30 min (nage, vélo ou corde)' }; lastCar = d;
+      } else if (!wk.length && !club) day.plan = { k:'rep', txt:'Repos' };
+    }
+    days.push(day);
+  }
+  return { days, done, planned, target, back, start: ws };
+}
+function weekCardHtml(){
+  const W = weekPlan(); if (!W) return '';
+  const ic = { gym:'💪', car:'〰', club:'★', rep:'·' };
+  const rows = W.days.map(d => {
+    const dt = parseD(d.date), wd = DOW[dt.getDay()], items = [];
+    d.done.forEach(x => items.push(`<span class="pill ok">✓ ${esc(x.txt)}</span>`));
+    if (d.plan){
+      if (d.plan.k==='gym') items.push(`<span class="pill plan">Prévu · ${esc(d.plan.txt)}</span>${d.plan.note ? `<div class="small muted">${esc(d.plan.note)}</div>` : ''}${d.today ? `<div><button class="primary" data-act="startSession" data-kind="${d.plan.kind}" style="min-height:36px;padding:6px 12px;margin-top:4px">Commencer la séance ${d.plan.kind}</button></div>` : ''}`);
+      else if (d.plan.k==='car') items.push(`<span class="pill na">Suggestion · ${esc(d.plan.txt)}</span>`);
+      else items.push(`<span class="small muted">Repos</span>`);
+    }
+    if (!items.length) items.push(`<span class="small muted">${d.past ? 'rien de noté' : '—'}</span>`);
+    return `<div class="wkrow${d.today ? ' today' : ''}${d.past ? ' past' : ''}"><div class="wd"><b>${wd}</b><span>${dt.getDate()}</span></div><div class="wi">${items.join(' ')}</div></div>`;
+  }).join('');
+  const left = Math.max(0, W.target - W.done);
+  return `<section class="card" aria-label="Semaine en cours"><div class="row between"><h2>Cette semaine</h2><span class="small muted">du ${dday(W.start)} au ${dday(addDays(W.start, 6))}</span></div>
+    <div class="row between small"><span><b>${W.done} / ${W.target}</b> séances de force${left ? ' · '+left+' à venir' : ' ✓'}${W.back ? ' · semaine de reprise : 2 séances au lieu de '+WEEK_TARGET : ''}</span></div>
+    <div class="wk">${rows}</div>
+    <details class="small muted"><summary>Comment le plan est fait</summary>Le plan part de ce que tu as vraiment fait et se recalcule à chaque séance notée. Il vise ${WEEK_TARGET} séances de force par semaine (2 la semaine où tu reviens après 10 jours ou plus sans force), avec un jour de pause entre deux quand il reste assez de jours, jamais trois jours de force de suite, et la rotation ${S.program.rotation.join(' → ')} reprend où tu l’as laissée. Les jours sans force, il suggère du cardio si le dernier date de 2 jours ou plus. Si tu sautes un jour, le reste de la semaine se décale. Les charges de chaque séance s’ajustent au moment de la commencer : mêmes charges après 5 jours sans force, reprise douce après 10 jours (−10 %, une série de moins), et +5 lb là où tu as atteint le haut de la fourchette.</details></section>`;
+}
+
 // ---- Entraînement ----
 function viewTrain(){
   const P = S.program, ph = phaseNow(); if (!P) return '<div class="card muted">Programme non chargé.</div>';
@@ -1300,6 +1396,7 @@ function viewTrain(){
       <div>${pv.exercises.map(x => `<div class="histitem"><div><b>${esc(x.name)}</b> <span class="small">${x.kind==='cardio' ? (x.min||20)+' min' : x.sets.length+' × '+esc(x.target)}${x.kind==='reps' && x.sets[0] && x.sets[0].w ? ' · <b>'+x.sets[0].w+' lb</b>' : ''}</span></div>${x.hint?`<div class="muted small">${esc(x.hint)}</div>`:''}</div>`).join('')}</div>
       <div class="muted small">Pour la noter : onglet <a href="#jour">Jour</a> → Gym.</div></section>`;
   }
+  h += weekCardHtml();
   h += `<section class="card"><div class="row between"><h2>Cardio</h2></div><div class="small">${esc(co.cardioTip)}</div><div class="muted small">Se note dans Jour → Cardio, en minutes. Mountain climbers : une fois par semaine au maximum. Corde : surface souple, attention au pied gauche.</div></section>`;
   h += `<section class="card"><h3>Phase ${ph.idx} : ${esc(ph.name)}</h3><div class="small">${ph.sets} séries · effort ${esc(ph.effort)}. ${esc(ph.note)}</div>${ph.next?`<div class="muted small">Phase suivante (${esc(ph.next.name)}) après ${ph.next.from} séances. Les jours manqués ne font pas avancer la phase.</div>`:''}</section>`;
   const recent = S.workouts.filter(w => w.kind!=='repos').slice(-10).reverse();
