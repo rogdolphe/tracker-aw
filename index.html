@@ -116,6 +116,14 @@ nav.tabs button.plus{justify-self:center;width:52px;height:52px;border-radius:16
 .tourlab{font:700 12px var(--display);text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
 .tourex{display:grid;gap:2px}
 .sslab{font-family:var(--display);letter-spacing:.06em;color:var(--accent)}
+.wkm{display:grid;grid-template-columns:62px repeat(7,minmax(0,1fr));gap:3px 3px;align-items:center;font-size:12.5px}
+.wkm .lab{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wkm .num{text-align:right;padding:3px 2px;border-radius:5px;font-variant-numeric:tabular-nums}
+.wkm .num.neg{background:var(--bad-soft);color:var(--bad);font-weight:700}
+.wkm .dh{display:grid;justify-items:end;font-size:10.5px;color:var(--muted);text-transform:uppercase;padding-right:2px}
+.wkm .dh b{font:700 14px var(--display);color:var(--ink)} .wkm .dh.now,.wkm .dh.now b{color:var(--accent)}
+.negtxt{color:var(--bad)}
+
 .chk{width:44px;padding:0}
 .chk[aria-pressed="true"]{background:var(--good);border-color:var(--good);color:#fff}
 .hint{font-size:13px;color:var(--good);font-weight:600}
@@ -582,6 +590,45 @@ function runProjection(opt){
   const b = latestBal(); if (!b.date || b.desj==null || b.capone==null) return null;
   opt = Object.assign({}, opt, { extra: mergeExtra(opt && opt.extra, plannedExtra(b.date, null, true)) });
   return project(cfg(), activeRec(), { date:b.date, desj:b.desj, wsc:b.wsc||0, capone:b.capone, minDue:b.minDue, dueDate:(b.dueDate && b.dueDate>=b.date)?b.dueDate:null }, Object.assign({ actual:actualSpend() }, opt));
+}
+// ---- Alerte découvert : Desjardins ou WS chèque sous zéro maintenant ou dans les ALERT_DAYS prochains jours ----
+// Se base sur la même prévision que l'onglet Argent (derniers soldes, paye, paiements récurrents, prévus, budget du jour).
+// Pour chaque compte : premier jour sous zéro, point le plus bas, prélèvements à venir, et un virement suggéré
+// depuis l'autre compte s'il garde assez de marge pour toute la période.
+const ALERT_DAYS = 7;
+function overdraftAlerts(){
+  const b = latestBal(); if (!b.date) return [];
+  const t = TODAY(), end = addDays(t, ALERT_DAYS), pj = runProjection({ days: Math.max(1, diffDays(b.date, end)) }); if (!pj) return [];
+  const rows = pj.rows.filter(r => r.date <= end), KEY = { desj:'D', wsc:'W' }, LAB = { desj:'Desjardins', wsc:'WS chèque' };
+  const out = [];
+  ['desj','wsc'].forEach(acc => { const k = KEY[acc];
+    const first = rows.find(r => r[k] < -0.005); if (!first) return;
+    const worst = rows.reduce((m, r) => r[k] < m[k] ? r : m, first);
+    const debits = rows.filter(r => r.date >= first.date && r.date > b.date).flatMap(r => (r.it||[]).filter(x => x.acc===acc && x.a < 0 && !x.spend).map(x => ({ date:r.date, l:x.l, a:-x.a })));
+    const need = Math.ceil((-worst[k] + 10) / 5) * 5;   // de quoi remonter le point le plus bas à +10 $ au moins
+    const other = acc==='desj' ? 'wsc' : 'desj', ok = rows.filter(r => r.date >= t).every(r => r[KEY[other]] - need >= 0);
+    out.push({ acc, label:LAB[acc], date:first.date, now:first.date <= t, low:worst[k], lowDate:worst.date, debits, need, from: ok ? other : null, fromLabel: ok ? LAB[other] : null,
+      by: first.date <= t ? t : addDays(first.date, -1) });
+  });
+  return out;
+}
+// ---- Les 7 prochains jours : solde prévu de chaque compte, jour par jour (rouge = sous zéro) ----
+function weekMoneyHtml(){
+  const b = latestBal(); if (!b.date) return '';
+  const t = TODAY(), end = addDays(t, 6), pj = runProjection({ days: Math.max(1, diffDays(b.date, end)) }); if (!pj) return '';
+  const rows = []; for (let d = t; d <= end; d = addDays(d, 1)){ const r = pj.rows.filter(x => x.date <= d).pop(); if (r) rows.push(Object.assign({}, r, { date:d, it: r.date===d ? r.it : [] })); }
+  const lim = cfg().capone.limit || Infinity, n0 = v => Math.round(v).toLocaleString('fr-CA'), nk = v => Math.abs(v) >= 1000 ? (v/1000).toLocaleString('fr-CA', { minimumFractionDigits:2, maximumFractionDigits:2 })+'k' : n0(v);
+  const cell = (v, bad) => `<span class="num${bad ? ' neg' : ''}" title="${money(v)}">${nk(v)}</span>`;
+  const line = (lab, k, bad) => `<span class="lab">${lab}</span>${rows.map(r => cell(r[k], bad(r[k]))).join('')}`;
+  const head = `<span></span>${rows.map(r => { const x = parseD(r.date); return `<span class="dh${r.date===t ? ' now' : ''}">${r.date===t ? 'auj.' : DOW[x.getDay()]}<b>${x.getDate()}</b></span>`; }).join('')}`;
+  const ACCL = { desj:'Desjardins', wsc:'WS', capone:'Carte' };
+  const moves = rows.map(r => { const it = (r.it||[]).filter(x => !x.spend && x.acc!=='capone' || (x.acc==='capone' && x.card)); if (!it.length) return '';
+    const neg = r.D < -0.005 || r.W < -0.005;
+    return `<div class="small${neg ? ' negtxt' : ''}"><b>${r.date===t ? 'Auj.' : dday(r.date)}</b> · ${it.map(x => esc(ACCL[x.acc]+' : '+x.l+' '+(x.a > 0 ? '+' : '−')+n0(Math.abs(x.a)))).join(' · ')}</div>`; }).join('');
+  let tip = ''; try { tip = overdraftAlerts().map(a => `<div class="small negtxt">${esc(a.label)} sous zéro ${a.now ? 'dès aujourd’hui' : 'le '+dday(a.date)} (plus bas ${money(a.low)})${a.from ? ` · un virement de ${money0(a.need)} de ${a.fromLabel} couvre la semaine` : ''}.</div>`).join(''); } catch(e){}
+  return `<section class="card" aria-label="7 prochains jours"><div class="row between"><h2>7 prochains jours</h2><span class="small muted">prévu depuis tes soldes du ${dday(b.date)}</span></div>
+    <div class="wkm">${head}${line('Desjardins', 'D', v => v < -0.005)}${line('WS', 'W', v => v < -0.005)}${line('Carte', 'C', v => v > lim)}</div>
+    ${tip}<details><summary class="small">Mouvements prévus (sans les dépenses du jour)</summary>${moves || '<div class="small muted">Aucun.</div>'}</details></section>`;
 }
 const isStrength = w => ['A','B','C','libre'].includes(w.kind);
 const isCardio = w => w.kind==='cardio' || (w.exercises||[]).some(e => e.kind==='cardio' && (e.min||0) > 0);
@@ -1264,6 +1311,7 @@ function viewJour(){
     <div class="muted small">Découvert Desjardins : signe moins (ex. −11,70).</div></section>`;
   // Revenus de la journée (liste, suggestions)
   const incToday = (S.incomes||[]).filter(i => i.date===d), lastPay = incToday.filter(i => i.type==='Paye').pop();
+  h += weekMoneyHtml();   // soldes prévus sur 7 jours
   if (incToday.length) h += `<section class="card" aria-label="Revenus du jour"><h3>Revenus notés ce jour-là</h3>
     ${incToday.map(i => `<div class="obj"><div class="ic ok">$</div><div><b>${esc(i.type)} : ${money(i.amount)}</b><div class="muted small">${ACC[i.account] || ACCLABEL[i.account] || ''}${i.note?' · '+esc(i.note):''}</div></div><button class="ghost" data-act="delIncome" data-id="${esc(i._id)}" aria-label="Supprimer ce revenu">×</button></div>`).join('')}
     ${lastPay && Math.abs(lastPay.amount - c.payAmount) >= 1 ? `<div class="small">Ta paye prévue est de ${money(c.payAmount)}. <button class="ghost" data-act="setPay" data-v="${lastPay.amount}">Prévoir ${money(lastPay.amount)} pour les prochaines payes</button></div>` : ''}
@@ -1551,6 +1599,7 @@ function viewMoney(){
   ${b.minDue?`<div class="small muted">Relevé carte : ${money(b.stmtBal)} · minimum ${money(b.minDue)} avant le ${b.dueDate?dlong(b.dueDate):'—'}</div>`:''}</section>`;
   const gs = goalStatus();
   // 1. Mes objectifs
+  h += weekMoneyHtml();
   h += `<h2 style="margin-top:8px">Le plan</h2>`;
   h += `<section class="card" aria-label="Mes objectifs"><div class="row between"><h2>1 · Mes objectifs</h2><button class="primary" data-act="goals">Modifier ou essayer</button></div>
     <div class="obj"><div class="ic na">$</div><div><b>Dépenses : ${money0(weekOf(c.budget))} par semaine</b><div class="muted small">${money0(c.budget.other)} par jour (lun-ven, dim.) · ${money0(c.budget.wed)} le mercredi · ${money0(c.budget.sat)} le samedi</div></div><span></span></div>
