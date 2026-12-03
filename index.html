@@ -91,6 +91,31 @@ nav.tabs button.plus{justify-self:center;width:52px;height:52px;border-radius:16
 .ex{border:1px solid var(--line);border-radius:12px;padding:10px;display:grid;gap:8px}
 .setrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .setrow .k{width:20px;color:var(--muted);font-variant-numeric:tabular-nums}
+/* Saisie : une ligne par série (G et D séparés), cochée = fond vert ; chiffres prévus en gris */
+.sets{display:grid;gap:4px}
+.exh{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:start}
+.setrow2{display:grid;grid-template-columns:40px 1fr 42px 24px;align-items:center;gap:6px;padding:4px 6px;border-radius:10px}
+.setrow2 .k{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.setrow2 .k i{display:inline-block;width:14px}
+.setrow2 .v{display:flex;align-items:center;gap:4px;flex-wrap:nowrap;min-width:0}
+.setrow2 input{width:56px;min-width:0;padding:6px 8px;text-align:right}
+.setrow2 input.sm{width:64px}
+.setrow2 .u{font-size:13px;color:var(--muted);margin-right:4px}
+.setrow2.done{background:var(--good-soft)}
+.setrow2 input.plan{color:var(--muted);font-style:italic}
+.ck{width:40px;height:40px;min-height:40px;border-radius:50%;padding:0;border:2px solid var(--line);background:var(--surface);color:var(--muted);font-weight:700}
+.ck[aria-pressed="true"]{background:var(--good);border-color:var(--good);color:#fff}
+.xdel{padding:0;min-height:32px;width:24px;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{min-height:30px;padding:4px 10px;font-size:12.5px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);font-weight:500}
+.chip[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.chipgrp{display:inline-flex}.chipgrp .chip:first-child{border-radius:999px 0 0 999px}.chipgrp .chip:last-child{border-radius:0 999px 999px 0;margin-left:-1px}
+.ex.ss{border-left:4px solid var(--accent)}
+.ssm{display:grid;gap:6px;padding-bottom:8px;border-bottom:1px dashed var(--line)}
+.tour{display:grid;gap:4px;padding-top:4px}
+.tourlab{font:700 12px var(--display);text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.tourex{display:grid;gap:2px}
+.sslab{font-family:var(--display);letter-spacing:.06em;color:var(--accent)}
 .chk{width:44px;padding:0}
 .chk[aria-pressed="true"]{background:var(--good);border-color:var(--good);color:#fff}
 .hint{font-size:13px;color:var(--good);font-weight:600}
@@ -391,10 +416,16 @@ const LS = { url:'cap3-url', token:'cap3-token', cache:'cap3-cache', outbox:'cap
 const conn = { url: lsGet(LS.url), token: lsGet(LS.token) };
 let raw = lsGet(LS.cache), outbox = lsGet(LS.outbox) || [];
 let sync = { state:'idle', err:'', at:null }, flushing = false;
-const EXLIB = ["Pushups", "Rameur", "Escalier (stepper)", "Natation", "Vélo", "Marche / course", "Pulldown bicep léger", "Birdgd band", "Squat light", "Romanian", "Seated Cable Row", "Arm cupping câble", "Back extension KB", "Farmer’s Carry", "Dumbbell Row", "Hanging knee raise", "Neck exercise", "Front pull apart", "External shoulder", "Rise and back pressure", "Pronate + Press and supinate", "Towel hang / pull", "Pronation strap", "Rising strap", "Side pressure", "Lateral raise band", "Pushups windmill", "Band Pull-apart", "EZ Bar Curl", "Hammer Curl", "Finger Curls", "Short curl bicep", "Mountain Climber", "Squat rotation", "Bench Press", "DB Shoulder Press", "Squat complément léger", "Dips", "Plank", "Towel pull", "Assisted pullup", "Facepull"];
+const EXLIB = ["Pronation strap belt", "Rising belt", "Cupping belt", "Back pressure belt (post)", "Pronation belt sur le genou", "Low cable riser pull", "Pronation + back pressure (câble)", "Rising strap", "Pronation strap", "Cupping strap", "Back pressure strap", "Side pressure strap", "Wrist curl", "Reverse wrist curl", "Pronation (levier)", "Supination (levier)", "Rising (levier)", "Rolling handle", "Thumb pull", "Finger flexion", "Extension des doigts (élastique)", "Rising — pulsations bande", "Pronation — pulsations bande", "Cupping — pulsations bande", "Back pressure — pulsations bande", "Side pressure — pulsations bande", "Hook — tenue bande", "Top roll — tenue bande", "Pushups", "Rameur", "Escalier (stepper)", "Natation", "Vélo", "Marche / course", "Pulldown bicep léger", "Birdgd band", "Squat light", "Romanian", "Seated Cable Row", "Arm cupping câble", "Back extension KB", "Farmer’s Carry", "Dumbbell Row", "Hanging knee raise", "Neck exercise", "Front pull apart", "External shoulder", "Rise and back pressure", "Towel hang / pull", "Pronation strap", "Rising strap", "Side pressure", "Lateral raise band", "Pushups windmill", "Band Pull-apart", "EZ Bar Curl", "Hammer Curl", "Finger Curls", "Short curl bicep", "Mountain Climber", "Squat rotation", "Bench Press", "DB Shoulder Press", "Squat complément léger", "Dips", "Plank", "Towel pull", "Assisted pullup", "Facepull"];
 const COMMUTE = { bixi:'Bixi', metro:'Métro', none:'Aucun' };
 const ACCLABEL = { desj:'Desjardins', wsc:'WS chèque', capone:'Capital One', cash:'Comptant' };
 const nv = x => (x===''||x==null) ? null : Number(x);
+const jsonOr = (v, d) => { try { const o = JSON.parse(String(v||'')); return o && typeof o==='object' ? o : d; } catch(e){ return d; } };
+// Un exercice fait un bras à la fois s'enregistre en deux lignes : « Rising strap (G) » et « Rising strap (D) ».
+const sideOf = n => { const m = String(n).match(/^(.*\S)\s*\((G|D)\)$/); return m ? { name:m[1], side:m[2] } : { name:String(n), side:null }; };
+const UNI_RX = /rising|riser|pronat|supinat|cupping|side ?pressure|back ?pressure|strap|belt|hook|top ?roll|rolling handle|levier|lever/i;
+const isUniDefault = (name, note) => /chaque bras|par bras|un bras|each arm/i.test(note||'') || UNI_RX.test(name||'');
+const isUni = (name, note) => { const o = (S.uniMap||{})[name]; return o===true || o===false ? o : isUniDefault(name, note); };
 const sv = x => (x===''||x==null) ? null : String(x);
 function emptyRaw(){ return { journal:[], seances:[], series:[], cardio:[], pesees:[], soldes:[], recurrents:[], reglages:[], programme:[], revenus:[], club:[], club2:[] }; }
 
@@ -456,14 +487,15 @@ function parseRaw(R){
   // Séances, séries, cardio
   const map = {}, list = [];
   R.seances.forEach((r,i) => { const w = { _id:String(r[0]), date:String(r[1]), kind:String(r[2]), title:String(r[3]||''), phase:nv(r[4]), note:String(r[5]||''), exercises:[], ts:'s'+String(i).padStart(5,'0') }; map[w._id] = w; list.push(w); });
-  R.series.forEach(r => { const wo = map[String(r[0])]; if (!wo) return; const name = String(r[2]);
+  R.series.forEach(r => { const wo = map[String(r[0])]; if (!wo) return; const sd = sideOf(String(r[2])), name = sd.name, side = sd.side;
     const ch = r[4], reps = nv(r[5]), t = nv(r[6]);
     const isBand = typeof ch==='string' && ch!=='' && isNaN(+String(ch).replace(',','.'));
     const band = isBand ? String(ch).replace(/^Bande\s*/i,'') : null, wt = isBand ? null : nv(ch);
     const kind = isBand ? (t!=null ? 'bandhold' : 'band') : t!=null ? 'time' : (wt==null ? 'bw' : 'reps');
     let x = wo.exercises.find(e => e.name===name && e.kind!=='cardio');
     if (!x){ x = { name, kind, band, sets:[] }; wo.exercises.push(x); }
-    x.sets.push({ w:wt, r:reps, t, band }); });
+    if (side) x.uni = true;
+    x.sets.push({ w:wt, r:reps, t, band, side }); });
   R.cardio.forEach((r,i) => { const id = String(r[0]); if (map[id]) map[id].exercises.push({ name:'Cardio', kind:'cardio', type:String(r[2]), min:nv(r[3]) });
     else { const nt = String(r[4]||''), kc = nt.match(/(\d+)\s*kcal/i), mx = nt.match(/max\s*(\d+)/i);
       list.push({ _id:id, date:String(r[1]), kind:'cardio', title:String(r[2]), cardio:{ type:String(r[2]), min:nv(r[3]), kcal: nv(r[5]) ?? (kc ? +kc[1] : null), maxRun: nv(r[6]) ?? (mx ? +mx[1] : null) }, exercises:[], note: nt.replace(/\d+\s*kcal\s*(·\s*)?/i,'').replace(/max\s*\d+[^·]*(·\s*)?/i,'').trim(), ts:'c'+String(i).padStart(5,'0') }); } });
@@ -478,11 +510,13 @@ function parseRaw(R){
   S.days = {}; R.journal.forEach(r => { const d = String(r[0]); const sm = r[2]; const logged = sm!=='' && sm!=null; let cig = false, weed = false;
     if (typeof sm==='number') cig = sm > 0; else if (logged){ const t = String(sm).toLowerCase(); cig = /cig/.test(t); weed = /weed|pot|cannabis/.test(t); }
     S.days[d] = { _id:d, date:d, spent:nv(r[1]), smokeLogged:logged, cig, weed, commute: comKey[r[3]] || null, note:String(r[4]||'') }; });
-  S.exlib = Array.from(new Set([...EXLIB, ...R.series.map(r => String(r[2]))]));
+  S.exlib = Array.from(new Set([...EXLIB, ...R.series.map(r => sideOf(String(r[2])).name)]));
   const allInc = (R.revenus || []);
   S.planned = allInc.filter(r => /^prévu/i.test(String(r[2]))).map(r => ({ _id:String(r[0]), date:String(r[1]), kind: /revenu/i.test(String(r[2])) ? 'rev' : 'dep', amount:+r[3]||0, account: accKey[r[4]] || 'desj', desc:String(r[5]||'') })).filter(x => x.amount).sort((a,b) => a.date<b.date?-1:1);
   S.club = (R.club2 || []).map(r => ({ _id:String(r[0]), date:String(r[1]).slice(0,10), type:String(r[2]||'Pratique'), matches:+r[3]||0, level:String(r[4]||'').trim(), won:+r[5]||0, lost:+r[6]||0, place:+r[7]||null, note:String(r[8]||'') })).sort((a,b) => a.date<b.date?-1:1);
   S.rivals = String(reg['Rivaux']||'').split(',').map(x => x.trim()).filter(Boolean);
+  S.ssMap = jsonOr(reg['Supersets'], {});        // { A: [["Pronation…","Rising…"]], … } : supersets enregistrés par séance
+  S.uniMap = jsonOr(reg['Unilatéral'], {});      // { "Nom": true/false } : choix « un bras à la fois » qui diffèrent du défaut
   S._v = (S._v||0) + 1;
   S.incomes = allInc.filter(r => !/^prévu/i.test(String(r[2]))).map(r => ({ _id:String(r[0]), date:String(r[1]), type:String(r[2]||'Contrat'), amount:+r[3]||0, account: accKey[r[4]] || 'desj', note:String(r[5]||'') })).filter(i => i.amount).sort((a,b) => a.date<b.date?-1:1);
 }
@@ -699,8 +733,9 @@ const EX_MAP = [
   [/pulldown|tirage vertical/i, { tir:.6, bra:.4 }],
   [/\brow\b|tirage horizontal/i, { tir:1 }],
   [/pronat|supinat/i, { poi:1 }],
-  [/rising|cupping|rise and back|back pressure|side pressure|strap|wrist|poignet/i, { poi:1 }],
-  [/finger|doigt/i, { gri:1 }],
+  [/rising|riser|cupping|rise and back|back pressure|side pressure|strap|belt|wrist|poignet/i, { poi:1 }],
+  [/finger|doigt|thumb|pouce/i, { gri:1 }],
+  [/hook|top ?roll|rolling handle|levier|lever/i, { poi:1 }],
   [/towel|serviette|hang|suspension/i, { gri:.7, tir:.3 }],
   [/farmer|fermier/i, { gri:.7, tro:.3 }],
   [/hammer|marteau/i, { bra:.7, poi:.3 }],
@@ -790,16 +825,16 @@ function xpEvents(){
     const since = addDays(w.date, -REF_DAYS);
     (w.exercises||[]).filter(e => e.kind!=='cardio' && (e.sets||[]).length).forEach(e => {
       const H = histBy[e.name] = (histBy[e.name] || []).filter(h => h.date >= since);
-      const sets = e.sets.map(x => ({ v: setScore(e, x), z: repZone(e, x) }));
+      const sets = e.sets.map(x => ({ v: setScore(e, x), z: repZone(e, x), h: x.side ? .5 : 1 }));
       const refOf = z => { let r = 0; H.forEach(h => { if (h.z===z && h.date < w.date) r = Math.max(r, h.v); });
         if (!r) sets.forEach(x => { if (x.z===z && x.v > 0) r = Math.max(r, x.v); });
         return Math.max(r, REF_FLOOR*(allBy[e.name+'|'+z] || 0)); };
       let xp = 0, effort = 0;
-      sets.forEach(x => { const ref = x.v > 0 ? refOf(x.z) : 0, f = ref ? Math.min(1.2, x.v/ref) : 0.85; effort += f; xp += SET_XP*Math.pow(f, 3);
+      sets.forEach(x => { const ref = x.v > 0 ? refOf(x.z) : 0, f = ref ? Math.min(1.2, x.v/ref) : 0.85; effort += f; xp += x.h*SET_XP*Math.pow(f, 3);
         x.keep = x.v > 0 && (!ref || x.v <= 1.5*ref); });
       sets.forEach(x => { if (!x.keep) return; H.push({ date:w.date, z:x.z, v:x.v }); const k = e.name+'|'+x.z; allBy[k] = Math.max(allBy[k]||0, x.v); });
-      const n = e.sets.length, m = exSplit(e);
-      Object.keys(m).forEach(c => add(w.date, c, m[c]*xp, e.name+' · '+n+' série'+(n>1?'s':'')+' à '+Math.round(100*effort/n)+' % de ton meilleur récent'));
+      const n = e.uni ? Math.ceil(e.sets.length/2) : e.sets.length, m = exSplit(e);
+      Object.keys(m).forEach(c => add(w.date, c, m[c]*xp, e.name+' · '+n+' série'+(n>1?'s':'')+(e.uni ? ' par bras' : '')+' à '+Math.round(100*effort/e.sets.length)+' % de ton meilleur récent'));
     });
   });
   const cm = {}; S.workouts.forEach(w => { const parts = []; if (w.cardio && w.cardio.min) parts.push([w.cardio.type, w.cardio.min]);
@@ -1467,7 +1502,12 @@ function openExCurve(name, band){
 function summarizeWorkout(w){
   if (w.kind==='cardio' && w.cardio) return w.cardio.type+(w.cardio.min!=null?' · '+w.cardio.min+' min':'')+(w.cardio.kcal?' · '+w.cardio.kcal+' kcal':'')+(w.cardio.maxRun?' · max '+w.cardio.maxRun+(/corde/i.test(w.cardio.type)?' sauts':' reps')+' d’affilée':'')+(w.note?' · '+w.note:'');
   if (w.kind==='repos') return 'Repos';
-  return (w.exercises||[]).map(e => {
+  return (w.exercises||[]).map(e => exSummary(e)).join(' · ') + (w.note ? ' — '+w.note : '');
+}
+function exSummary(e){
+  if ((e.sets||[]).some(x => x.side)){ const one = sd => exSummary(Object.assign({}, e, { sets: e.sets.filter(x => x.side===sd).map(x => Object.assign({}, x, { side:null })) })).replace(e.name, '').trim();
+    return e.name+' G '+one('G')+' / D '+one('D'); }
+  return [e].map(e => {
     const s = e.sets||[];
     if (e.kind==='cardio') return (e.type||'Cardio')+' '+(e.min||0)+' min';
     if (e.kind==='time') return e.name+' '+s.map(x=>x.t+' s').join('/');
@@ -1476,7 +1516,7 @@ function summarizeWorkout(w){
     if (e.kind==='bw') return e.name+' '+s.map(x=>x.r).join('/');
     const ws = s.map(x => x.w==null ? '' : x.w).filter(x=>x!=='');
     return e.name+' '+(ws.length? ws.join('/')+' × ' : '')+s.map(x=>x.r).join('/');
-  }).join(' · ') + (w.note ? ' — '+w.note : '');
+  }).join(' · ');
 }
 function afterTrain(){}
 
@@ -1636,8 +1676,8 @@ const nextBand = b => { const i = BAND_ORDER.indexOf(b); return i >= 0 && i < BA
 function guessKind(name){
   const n = String(name).toLowerCase();
   if (/natation|nage|corde|mountain|vélo|velo|bixi|rameur|marche|course|escalier|cardio/.test(n)) return 'cardio';
-  if (/tenue|hold|isom/.test(n)) return 'bandhold';
-  if (/bande|band|pull.?apart|external shoulder|lateral raise/.test(n)) return 'band';
+  if (/tenue|hold|isom|pulsation|pulse/.test(n)) return 'bandhold';
+  if (/bande|band|belt|pull.?apart|external shoulder|lateral raise/.test(n)) return 'band';   // belt : fait avec une bande pour l'instant
   if (/plank|gainage|hang|suspension/.test(n)) return 'time';
   if (/push.?up|pompe|dips|knee raise|pull.?up|traction|neck|rotation|windmill/.test(n)) return 'bw';
   return 'reps';
@@ -1649,16 +1689,22 @@ function buildSession(kind, date){
   const base = kind==='libre' ? { name:'Séance libre', warmup:(P && P.sessions[P.rotation[0]].warmup)||[], exercises:[] } : P.sessions[kind];
   const nSets = Math.max(2, ph.sets + adj.setDelta);
   const ex = base.exercises.filter(e => (e.minPhase||1) <= ph.idx && !adj.skip.some(rx => rx.test(e.name))).map(e => newEx(e, nSets, adj, co));
+  // Supersets enregistrés (Réglages → Supersets) : les exercices liés se suivent et partagent un groupe.
+  (kind==='libre' ? [] : ((S.ssMap||{})[kind] || [])).forEach((g, gi) => {
+    const mem = g.map(n => ex.find(x => x.name===n)).filter(Boolean); if (mem.length < 2) return;
+    mem.forEach(x => x.ss = 'g'+gi); mem.slice(1).forEach(x => ex.splice(ex.indexOf(x), 1)); ex.splice(ex.indexOf(mem[0])+1, 0, ...mem.slice(1)); });
   return { kind, date: d, title: base.name, warmup: base.warmup, exercises: ex, note:'', feel:null, pains:[], phase: ph.idx, why: co ? co.why : [] };
 }
 function newEx(e, nSets, adj, co){
   adj = adj || NOADJ();
-  const kind = e.kind || guessKind(e.name);
+  let kind = e.kind || guessKind(e.name);
   const x = { name:e.name, kind, target:e.reps||'', note:e.note||'', unit:'lb', sets:[], hint:'' };
   const rn = rangeNums(e.reps); const lo = rn[0]||null, hi = rn[1]||rn[0]||null;
   const n = nSets || 2;
   if (kind==='cardio'){ x.type = 'Natation'; if (CARDIO_TYPES.some(t => t.toLowerCase()===String(e.type||e.name).toLowerCase())) x.type = e.type || e.name; x.min = lo || 20; x.done = false; return x; }
   const last = lastExercise(e.name), ls = last && last.ex.sets && last.ex.sets.length ? last.ex.sets : null, when = last ? dday(last.date) : '';
+  // Bande faite en durée (pulsations, tenue) la dernière fois : on repart en durée.
+  if (kind==='band' && ls && ls.some(z => z.t!=null) && !ls.some(z => z.r!=null)){ kind = 'bandhold'; x.kind = kind; }
   if (kind==='reps'){
     let w = e.load!=null && e.load!=='' && !isNaN(+e.load) ? +e.load : null;
     if (ls){
@@ -1690,6 +1736,7 @@ function newEx(e, nSets, adj, co){
       else { t = adj.noProgress ? lt : Math.max(lt, Math.min(hi || lt+5, lt+5)); x.hint = 'Dernière fois ('+when+') : '+(band ? 'bande '+band+', ' : '')+ts.join(', ')+' s · vise '+t+' s'; } }
     if (band) x.band = band; for (let i=0;i<n;i++) x.sets.push({ t, done:false });
   } else { for (let i=0;i<n;i++) x.sets.push({ done:false }); }
+  if (kind!=='skill' && isUni(e.name, e.note)){ x.uni = true; x.sets = x.sets.flatMap(z => [Object.assign({}, z, { side:'G' }), Object.assign({}, z, { side:'D' })]); }
   return x;
 }
 // Éditeur d'une séance du programme (Muscu → Programme → Modifier). Réécrit les lignes de cette séance dans l'onglet Programme.
@@ -1763,7 +1810,7 @@ function sessFromWorkout(w){
   const note = m.split('·').map(x => x.trim()).filter(x => x && !/^Ressenti:|^Douleur:/.test(x)).join(' · ');
   return { kind:w.kind, date:w.date, title:w.title, warmup:[], note, feel, pains, phase:w.phase, why:[], editId:w._id,
     exercises:(w.exercises||[]).map(e => e.kind==='cardio' ? { name:'Cardio', kind:'cardio', type:e.type, min:e.min, done:true, target:'', sets:[] }
-      : { name:e.name, kind:e.kind, target:'', note:'', unit:'lb', hint:'', band: e.band || ((e.sets||[])[0]||{}).band || null, sets:(e.sets||[]).map(x => ({ w:x.w, r:x.r, t:x.t, done:true })) }) };
+      : { name:e.name, kind:e.kind, target:'', note:'', unit:'lb', hint:'', uni: !!e.uni, band: e.band || ((e.sets||[])[0]||{}).band || null, sets:(e.sets||[]).map(x => ({ w:x.w, r:x.r, t:x.t, side:x.side||undefined, done:true })) }) };
 }
 function openSession(kind, date, editId){
   if (editId){ const w = S.workouts.find(x => x._id===editId); if (!w) return; const draft = lsGet('cap3-draft');
@@ -1774,17 +1821,72 @@ function openSession(kind, date, editId){
   openSheet(sessTitle(), '', el => { renderSession(el); });
 }
 const sessTitle = () => (sess.editId ? 'Modifier : ' : '') + (sess.kind==='libre' ? 'Séance libre' : 'Séance '+sess.kind+' — '+sess.title);
+// Saisie d'une séance. Les chiffres en gris sont ceux prévus : touche ✓ quand la série est faite,
+// ou change un chiffre (la série se coche toute seule). Exercices liés en superset : affichés par tours.
+// « Un bras à la fois » : chaque série a une ligne G et une ligne D.
+const rounds = x => x.uni ? Math.ceil(x.sets.length/2) : x.sets.length;
+const isTimeKind = k => k==='bandhold' || k==='time';
+const MODE_OK = k => ['band','bandhold','bw','time'].includes(k);
+function sessGroups(){ const out = []; sess.exercises.forEach((x,i) => { const last = out[out.length-1];
+  if (x.ss && last && last.ss===x.ss) last.idx.push(i); else out.push({ ss:x.ss||null, idx:[i] }); }); return out; }
+function setRowHtml(x, i, j, label){
+  const z = x.sets[j]; if (!z) return '';
+  const inp = (f, cls, unit, aria) => `<input class="${cls}${z.done ? '' : ' plan'}" data-i="${i}" data-j="${j}" data-f="${f}" inputmode="${f==='w' ? 'decimal' : 'numeric'}" value="${z[f] ?? ''}" aria-label="${aria}"><span class="u">${unit}</span>`;
+  let mid;
+  if (x.kind==='reps') mid = inp('w','sm','lb ×','Charge') + inp('r','xs','reps','Répétitions');
+  else if (x.kind==='bw' || x.kind==='band') mid = inp('r','xs','reps','Répétitions');
+  else if (isTimeKind(x.kind)) mid = inp('t','xs','s','Secondes');
+  else mid = '<span class="small muted">ronde</span>';
+  return `<div class="setrow2${z.done ? ' done' : ''}"><span class="k">${label}</span><span class="v">${mid}</span><button class="ck" data-s="done" data-i="${i}" data-j="${j}" aria-pressed="${!!z.done}" aria-label="Série faite">✓</button><button class="ghost xdel" data-s="delSet" data-i="${i}" data-j="${j}" aria-label="Retirer la série">×</button></div>`;
+}
+const roundRows = (x, i, r, inSS) => x.uni ? setRowHtml(x, i, 2*r, (inSS ? '' : (r+1)+' ')+'G') + setRowHtml(x, i, 2*r+1, (inSS ? '' : '<i></i>')+'D') : setRowHtml(x, i, r, inSS ? '•' : String(r+1));
+function exHead(x, i, tag){
+  const kindLabel = { reps:'', bw:'poids du corps', band:'bande', bandhold:'bande, durée', time:'durée', skill:'' }[x.kind] || '';
+  return `<div class="exh"><div>${tag ? `<b class="sslab">${tag}</b> ` : ''}<b>${esc(x.name)}</b> <span class="muted small">${esc(x.target||'')}${x.kind==='reps' && x.sets[0] && x.sets[0].w ? ' · '+x.sets[0].w+' lb' : ''}${kindLabel ? ' · '+kindLabel : ''}</span></div><button class="ghost xdel" data-s="delEx" data-i="${i}" aria-label="Retirer ${esc(x.name)}">×</button></div>${x.note ? `<div class="muted small">${esc(x.note)}</div>` : ''}${x.hint ? `<div class="hint">${esc(x.hint)}</div>` : ''}`;
+}
+function exTools(x, i, canLink){
+  const t = [];
+  if (x.kind!=='skill') t.push(`<button class="chip" data-s="uni" data-i="${i}" aria-pressed="${!!x.uni}">Un bras à la fois</button>`);
+  if (MODE_OK(x.kind)) t.push(`<span class="chipgrp"><button class="chip" data-s="mode" data-i="${i}" data-v="r" aria-pressed="${!isTimeKind(x.kind)}">Reps</button><button class="chip" data-s="mode" data-i="${i}" data-v="t" aria-pressed="${isTimeKind(x.kind)}">Durée</button></span>`);
+  if (canLink) t.push(`<button class="chip" data-s="link" data-i="${i}">⛓ Superset avec le suivant</button>`);
+  const band = (x.kind==='band' || x.kind==='bandhold') ? `<div class="row"><span class="small muted">Bande :</span>${BANDS.map(bd => `<button class="seg" data-s="band" data-i="${i}" data-v="${bd}" aria-pressed="${x.band===bd}">${bd}</button>`).join('')}</div>` : '';
+  return `<div class="chips">${t.join('')}</div>${band}`;
+}
+function exCard(i, canLink){
+  const x = sess.exercises[i]; if (x.kind==='cardio') return exHtml(x, i);
+  const all = x.sets.length && x.sets.every(z => z.done);
+  return `<div class="ex">${exHead(x, i)}${exTools(x, i, canLink)}
+    <div class="sets">${Array.from({ length: rounds(x) }, (_, r) => roundRows(x, i, r, false)).join('')}</div>
+    <div class="row between"><button class="ghost" data-s="addSet" data-i="${i}">+ série</button><button class="ghost" data-s="exAll" data-i="${i}">${all ? '✓ Tout fait' : 'Tout cocher'}</button></div></div>`;
+}
+function ssCard(g, letter, canLink){
+  const xs = g.idx.map(i => sess.exercises[i]), n = Math.max(...xs.map(rounds)), all = xs.every(x => x.sets.every(z => z.done));
+  return `<div class="ex ss"><div class="row between"><b class="sslab">Superset ${letter} · ${n} tour${n>1?'s':''}</b><button class="ghost" data-s="unlink" data-g="${g.ss}">Délier</button></div>
+    ${g.idx.map((i, k) => `<div class="ssm">${exHead(sess.exercises[i], i, letter+(k+1))}${exTools(sess.exercises[i], i, k===g.idx.length-1 && canLink)}</div>`).join('')}
+    ${Array.from({ length:n }, (_, r) => `<div class="tour"><div class="tourlab">Tour ${r+1}</div>${g.idx.map((i, k) => { const x = sess.exercises[i]; if (r >= rounds(x)) return '';
+      return `<div class="tourex"><div class="small"><b class="sslab">${letter}${k+1}</b> ${esc(x.name)}</div>${roundRows(x, i, r, true)}</div>`; }).join('')}</div>`).join('')}
+    <div class="row between"><button class="ghost" data-s="addRound" data-g="${g.ss}">+ tour</button><button class="ghost" data-s="grpAll" data-g="${g.ss}">${all ? '✓ Tout fait' : 'Tout cocher'}</button></div></div>`;
+}
+function addSetTo(x){
+  if (x.uni){ const g = x.sets[x.sets.length-2] || {}, d = x.sets[x.sets.length-1] || {};
+    x.sets.push(Object.assign({}, g, { side:'G', done:false }), Object.assign({}, d, { side:'D', done:false })); }
+  else { const l = x.sets[x.sets.length-1] || {}; x.sets.push(Object.assign({}, l, { done:false })); }
+}
 function renderSession(el){
   el = el || document.getElementById('sheetBody'); if (!el) return;
   const P = S.program;
   const t = document.querySelector('.sheet header h2'); if (t) t.textContent = sessTitle();
   const datalist = `<datalist id="exlib">${Array.from(new Set([...(S.exlib||[]), ...S.workouts.flatMap(w => (w.exercises||[]).map(e=>e.name))])).map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
+  const G = sessGroups(); let L = 0;
+  const cards = G.map((g, gi) => { const nx = G[gi+1], lastX = sess.exercises[g.idx[g.idx.length-1]];
+    const canLink = !!nx && lastX.kind!=='cardio' && sess.exercises[nx.idx[0]].kind!=='cardio';
+    return g.ss && g.idx.length > 1 ? ssCard(g, String.fromCharCode(65 + L++), canLink) : exCard(g.idx[0], canLink); }).join('');
   el.innerHTML = `${P && !sess.editId ? `<div class="row"><span class="small muted">Séance :</span>${[...P.rotation,'libre'].map(k => `<button class="seg" data-s="switch" data-v="${k}" aria-pressed="${sess.kind===k}">${k==='libre'?'Libre':k}</button>`).join('')}</div>` : ''}
    <label class="f" for="sDate">Date<input id="sDate" type="date" value="${sess.date}"></label>
    ${sess.why && sess.why.length ? `<details><summary>Pourquoi cette séance</summary>${sess.why.map(x => `<div class="small">• ${esc(x)}</div>`).join('')}</details>` : ''}
-   ${sess.warmup && sess.warmup.length ? `<div class="warmup"><b>Échauffement d’abord</b><ul>${sess.warmup.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></div>` : ''}
-   <div class="muted small">« Fait comme prévu » coche toutes les séries d’un exercice. Change un chiffre seulement si tu as fait autrement.</div>
-   ${sess.exercises.map((x,i) => exHtml(x,i)).join('')}
+   ${sess.warmup && sess.warmup.length ? `<details class="warmup" open><summary><b>Échauffement d’abord</b></summary><ul>${sess.warmup.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></details>` : ''}
+   <div class="muted small">Les chiffres en gris sont ceux prévus. Touche ✓ quand une série est faite, ou change un chiffre : la série se coche toute seule. « ⛓ Superset » lie un exercice au suivant ; « Un bras à la fois » sépare gauche et droite.</div>
+   ${cards}
    <div class="row"><input id="newEx" list="exlib" placeholder="Ajouter un exercice" style="flex:1"><button data-s="addEx">Ajouter</button></div>${datalist}
    <div class="ex"><b>Ressenti</b><div class="row">${['Facile','Correct','Dur'].map(f => `<button class="seg" data-s="feel" data-v="${f}" aria-pressed="${sess.feel===f}">${f}</button>`).join('')}</div>
      <b>Douleur ?</b><div class="row">${['Aucune',...PAIN_OPTS].map(p => `<button class="seg" data-s="pain" data-v="${p}" aria-pressed="${p==='Aucune' ? !(sess.pains||[]).length : (sess.pains||[]).includes(p)}">${p}</button>`).join('')}</div>
@@ -1794,24 +1896,37 @@ function renderSession(el){
    <button class="ghost" data-s="discard">${sess.editId ? 'Annuler les changements' : 'Abandonner ce brouillon'}</button>`;
   el.oninput = e => { const t = e.target; const i = +t.dataset.i, j = +t.dataset.j, f = t.dataset.f;
     if (t.id==='sDate') sess.date = t.value; else if (t.id==='sNote') sess.note = t.value;
-    else if (f && !isNaN(i)){ const x = sess.exercises[i]; if (f==='type') x.type = t.value; else if (f==='min') x.min = num(t.value); else if (!isNaN(j)) x.sets[j][f] = num(t.value); }
+    else if (f && !isNaN(i)){ const x = sess.exercises[i]; if (f==='type') x.type = t.value; else if (f==='min') x.min = num(t.value);
+      else if (!isNaN(j) && x.sets[j]){ x.sets[j][f] = num(t.value); x.sets[j].done = true;
+        const row = t.closest('.setrow2'); if (row){ row.classList.add('done'); row.querySelectorAll('input').forEach(n => n.classList.remove('plan')); const ck = row.querySelector('.ck'); if (ck) ck.setAttribute('aria-pressed', 'true'); } } }
     lsSet('cap3-draft', sess); };
   el.onchange = el.oninput;
-  el.onclick = e => { const b = e.target.closest('[data-s]'); if (!b) return; const a = b.dataset.s, i = +b.dataset.i, j = +b.dataset.j;
-    if (a==='done'){ const s = sess.exercises[i].sets[j]; s.done = !s.done; b.setAttribute('aria-pressed', s.done); lsSet('cap3-draft', sess); return; }
+  el.onclick = e => { const b = e.target.closest('[data-s]'); if (!b) return; const a = b.dataset.s, i = +b.dataset.i, j = +b.dataset.j, x = sess.exercises[i];
+    const grp = g => sess.exercises.filter(y => y.ss===g);
+    if (a==='done'){ const z = x.sets[j]; z.done = !z.done; }
     if (a==='switch'){ if (b.dataset.v===sess.kind) return; const d = sess.date; sess = buildSession(b.dataset.v, d); }
-    if (a==='exDone'){ const x = sess.exercises[i]; const all = x.sets.length && x.sets.every(s => s.done); x.sets.forEach(s => s.done = !all); }
-    if (a==='band'){ sess.exercises[i].band = b.dataset.v; }
-    if (a==='cdone'){ const x = sess.exercises[i]; x.done = !x.done; }
-    if (a==='cmin'){ const x = sess.exercises[i]; x.min = +b.dataset.v; x.done = true; }
+    if (a==='exAll'){ const all = x.sets.length && x.sets.every(z => z.done); x.sets.forEach(z => z.done = !all); }
+    if (a==='grpAll'){ const xs = grp(b.dataset.g), all = xs.every(y => y.sets.every(z => z.done)); xs.forEach(y => y.sets.forEach(z => z.done = !all)); }
+    if (a==='band'){ x.band = b.dataset.v; }
+    if (a==='cdone'){ x.done = !x.done; }
+    if (a==='cmin'){ x.min = +b.dataset.v; x.done = true; }
     if (a==='feel'){ sess.feel = sess.feel===b.dataset.v ? null : b.dataset.v; }
-    if (a==='pain'){ const p = b.dataset.v; sess.pains = sess.pains || []; if (p==='Aucune') sess.pains = []; else sess.pains = sess.pains.includes(p) ? sess.pains.filter(x => x!==p) : sess.pains.concat([p]); }
-    if (a==='addSet'){ const x = sess.exercises[i]; const l = x.sets[x.sets.length-1] || {}; x.sets.push(Object.assign({}, l, { done:false })); }
-    if (a==='delSet'){ sess.exercises[i].sets.splice(j,1); }
-    if (a==='delEx'){ sess.exercises.splice(i,1); }
+    if (a==='pain'){ const p = b.dataset.v; sess.pains = sess.pains || []; if (p==='Aucune') sess.pains = []; else sess.pains = sess.pains.includes(p) ? sess.pains.filter(y => y!==p) : sess.pains.concat([p]); }
+    if (a==='addSet'){ addSetTo(x); }
+    if (a==='addRound'){ grp(b.dataset.g).forEach(addSetTo); }
+    if (a==='delSet'){ if (x.uni) x.sets.splice(j - (j % 2), 2); else x.sets.splice(j, 1); }
+    if (a==='delEx'){ sess.exercises.splice(i, 1); }
+    if (a==='uni'){ if (x.uni){ x.sets = x.sets.filter(z => z.side!=='D').map(z => { const c = Object.assign({}, z); delete c.side; return c; }); x.uni = false; }
+      else { x.sets = x.sets.flatMap(z => [Object.assign({}, z, { side:'G' }), Object.assign({}, z, { side:'D' })]); x.uni = true; } }
+    if (a==='mode'){ const toT = b.dataset.v==='t'; if (toT===isTimeKind(x.kind)) return;
+      x.kind = toT ? (x.kind==='bw' ? 'time' : 'bandhold') : (x.kind==='time' ? 'bw' : 'band');
+      const rn = rangeNums(x.target); x.sets.forEach(z => { if (toT && z.t==null) z.t = 20; if (!toT && z.r==null) z.r = rn[0] || 10; }); }
+    if (a==='link'){ const y = sess.exercises[i+1]; if (!y) return; const id = x.ss || y.ss || uid('g'), old = y.ss;
+      if (old && old!==id) sess.exercises.forEach(z => { if (z.ss===old) z.ss = id; }); x.ss = id; y.ss = id; }
+    if (a==='unlink'){ sess.exercises.forEach(z => { if (z.ss===b.dataset.g) z.ss = null; }); }
     if (a==='addEx'){ const n = document.getElementById('newEx').value.trim(); if (!n) return; const k = guessKind(n);
-      const x = newEx({ name:n, kind:k, reps: k==='cardio' ? '20' : (k==='time'||k==='bandhold') ? '20-40' : '10-12' }, (phaseNow()||{sets:2}).sets); if (k==='cardio') x.type = CARDIO_TYPES.find(t => t.toLowerCase().startsWith(n.toLowerCase().slice(0,4))) || 'Autre'; sess.exercises.push(x); }
-    if (a==='allDone'){ sess.exercises.forEach(x => { if (x.kind==='cardio') x.done = true; else x.sets.forEach(s => s.done = true); }); }
+      const nx = newEx({ name:n, kind:k, reps: k==='cardio' ? '20' : (k==='time'||k==='bandhold') ? '20-40' : '10-12' }, (phaseNow()||{sets:2}).sets); if (k==='cardio') nx.type = CARDIO_TYPES.find(t => t.toLowerCase().startsWith(n.toLowerCase().slice(0,4))) || 'Autre'; sess.exercises.push(nx); }
+    if (a==='allDone'){ sess.exercises.forEach(y => { if (y.kind==='cardio') y.done = true; else y.sets.forEach(z => z.done = true); }); }
     if (a==='discard'){ lsSet('cap3-draft', null); closeSheet(); return; }
     if (a==='save'){ saveSession(); return; }
     lsSet('cap3-draft', sess); const sh = el.closest('.sheet'), y = sh ? sh.scrollTop : 0; renderSession(); if (sh) sh.scrollTop = y; };
@@ -1846,12 +1961,24 @@ function saveSession(){
       const charge = x.kind==='reps' ? s.w : (x.kind==='band' || x.kind==='bandhold') ? 'Bande '+(x.band||'') : null;
       const reps = (x.kind==='reps' || x.kind==='bw' || x.kind==='band') ? s.r : x.kind==='skill' ? 1 : null;
       const secs = (x.kind==='time' || x.kind==='bandhold') ? s.t : null;
-      sets.push([x.name, k+1, charge, reps, secs]); });
+      const name = x.uni && s.side ? x.name+' ('+s.side+')' : x.name, no = x.uni ? Math.floor(k/2)+1 : k+1;
+      sets.push([name, no, charge, reps, secs]); });
   });
   if (!sets.length && !cardio.length){ toast('Coche au moins un exercice (« Fait comme prévu » ou ✓) avant d’enregistrer.'); return; }
   const id = uid('S');
   const note = [sess.feel ? 'Ressenti: '+sess.feel : '', (sess.pains||[]).length ? 'Douleur: '+sess.pains.join(', ') : (sess.feel ? 'Douleur: aucune' : ''), (sess.note||'').trim()].filter(Boolean).join(' · ');
   if (S.workouts.some(w => w._id==='R'+sess.date)) enqueue({ t:'delWorkout', id:'R'+sess.date });
+  // Mémoriser les supersets de cette séance du programme et les choix « un bras à la fois » (onglet Réglages).
+  const vals = {};
+  if (sess.kind!=='libre' && !sess.editId){
+    const groups = sessGroups().filter(g => g.ss && g.idx.length > 1).map(g => g.idx.map(i => sess.exercises[i].name));
+    if (JSON.stringify(groups) !== JSON.stringify((S.ssMap||{})[sess.kind] || [])){ const m = Object.assign({}, S.ssMap||{}); if (groups.length) m[sess.kind] = groups; else delete m[sess.kind]; vals['Supersets'] = JSON.stringify(m); }
+  }
+  const um = Object.assign({}, S.uniMap||{}); let uch = false;
+  sess.exercises.forEach(x => { if (x.kind==='cardio' || x.kind==='skill') return; const def = isUniDefault(x.name, x.note), want = !!x.uni;
+    if (want===def){ if (x.name in um){ delete um[x.name]; uch = true; } } else if (um[x.name]!==want){ um[x.name] = want; uch = true; } });
+  if (uch) vals['Unilatéral'] = JSON.stringify(um);
+  if (Object.keys(vals).length) enqueue({ t:'settings', values: vals });
   const edited = !!sess.editId; if (edited) enqueue({ t:'delWorkout', id:sess.editId });   // remplace l'ancienne version
   enqueue({ t:'session', id, date:sess.date, kind:sess.kind, title:sess.title, phase:sess.phase, note, sets, cardio });
   lsSet('cap3-draft', null); closeSheet(); toast(edited ? 'Séance mise à jour.' : 'Séance enregistrée.');
