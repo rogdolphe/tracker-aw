@@ -681,7 +681,7 @@ function comparePerf(cur){
   if (cur.wsc!=null) cats.push(mk('ws','Wealthsimple (chèque)', P.W, cur.wsc, cur.wsc - P.W));
   cats.push(mk('net','Général', predNet, actNet, actNet - predNet, 'Desjardins + WS chèque − carte'));
   const wsiPrev = lastKnown('wsi', prev);
-  return { prev, cur, days, cats, net: cats[cats.length-1], budget, income:{ payPlanned, payReal, contracts, any: nInc>0 }, spentEst: budget - (actNet - predNet), paidMore: (cur.desj - P.D) < -TOL && (P.C - cur.capone) > TOL, paidLess: (P.C - cur.capone) < -TOL && (cur.desj - P.D) > TOL,
+  return { prev, cur, days, pj, cats, net: cats[cats.length-1], budget, income:{ payPlanned, payReal, contracts, any: nInc>0 }, spentEst: budget - (actNet - predNet), paidMore: (cur.desj - P.D) < -TOL && (P.C - cur.capone) > TOL, paidLess: (P.C - cur.capone) < -TOL && (cur.desj - P.D) > TOL,
     wsi: (cur.wsi!=null && wsiPrev!=null) ? { prev:wsiPrev, cur:cur.wsi, delta:cur.wsi - wsiPrev } : null };
 }
 // Décompose l'écart Desjardins : carte payée en plus, argent passé à WS, et le reste = dépenses vs budget.
@@ -1732,6 +1732,34 @@ function moneyInsight(){
   for (let d = 20; d >= -40; d -= 5){ const sc = moneyScenario(d); if (sc && sc.zero && sc.zero <= goal){ need = d; break; } }
   return { perf, span, gap, perDay, pace, base, real, goal, goalSet: !!c.carteZero, need, b, c };
 }
+// Flux réels entre deux relevés de soldes : revenus reçus, paiements fixes, dépenses spéciales (les « prévus »),
+// intérêts de la carte, et dépenses courantes = tout le reste, déduit de l'écart entre tes soldes et la prévision
+// (budget − écart). L'argent passé dans WS placements n'est pas compté comme une dépense.
+function spendIntervals(){
+  return snapsReal().map(x => comparePerf(x)).filter(Boolean).map(p => {
+    let fixed = 0, special = 0, interest = 0;
+    p.pj.rows.slice(1).forEach(r => (r.it||[]).forEach(x => { if (x.spend || x.move || x.l==='Paye') return;
+      if (x.l==='Intérêts carte'){ interest += -x.a; return; } if (x.planned){ if (x.a < 0) special += -x.a; return; } if (x.a < 0) fixed += -x.a; }));
+    const income = (p.income.payReal || 0) + (p.income.contracts || 0), other = p.spentEst - (p.wsi ? p.wsi.delta : 0);
+    return { from:p.prev.date, to:p.cur.date, days:p.days, income, fixed, special, interest, other, budget:p.budget };
+  });
+}
+function flowSummary(sinceDays){
+  const t = TODAY(), iv = spendIntervals().filter(x => x.to > addDays(t, -sinceDays));
+  const sum = k => iv.reduce((a, x) => a + x[k], 0), o = { iv, from: iv.length ? iv[0].from : null, to: iv.length ? iv[iv.length-1].to : null, days: sum('days') };
+  ['income','fixed','special','interest','other','budget'].forEach(k => o[k] = sum(k)); o.rest = o.income - o.fixed - o.special - o.interest - o.other;
+  return o;
+}
+function weeklySpend(nWeeks){
+  const t = TODAY(), w0 = addDays(wkStart(t), -7*(nWeeks-1)), wk = Array.from({ length:nWeeks }, (_, i) => ({ start: addDays(w0, 7*i), other:0, special:0, budget:0, known:0 }));
+  const wi = d => { const i = Math.floor(diffDays(w0, d) / 7); return i >= 0 && i < nWeeks ? i : null; };
+  spendIntervals().forEach(x => { for (let d = addDays(x.from, 1); d <= x.to; d = addDays(d, 1)){ const i = wi(d); if (i==null) continue; wk[i].other += x.other / x.days; wk[i].special += x.special / x.days; wk[i].budget += budgetFor(cfg(), d); wk[i].known++; } });
+  return wk;
+}
+function flowSlices(F){
+  return [{ l:'Paiements fixes', v:F.fixed, col:'#74245f' }, { l:'Dépenses courantes', v:Math.max(0, F.other), col:'#b26a00', n: F.budget ? 'budget '+money0(F.budget) : '' }, { l:'Dépenses spéciales', v:F.special, col:'#d9480f', n:'notées dans Prévus' },
+    { l:'Intérêts carte', v:F.interest, col:'#c92a2a' }, { l:'Reste : carte remboursée ou épargne', v:Math.max(0, F.rest), col:'#2f9e44' }].filter(f => f.v >= 1);
+}
 function anaMoneyHtml(){
   const b = latestBal(); if (!b.date) return '<div class="card muted">Entre tes soldes dans Jour pour voir l’analyse.</div>';
   const I = anaCache = moneyInsight(), c = I.c, t = TODAY(), z = sc => sc && sc.zero ? dlong(sc.zero) : 'pas avant 18 mois';
@@ -1746,7 +1774,9 @@ function anaMoneyHtml(){
   if (I.need!=null) lines.push(`Pour une carte à zéro ${I.goalSet ? 'avant le '+dlong(I.goal)+' (ton objectif)' : 'd’ici 6 mois'}, ${I.need < 0 ? 'il faudrait dépenser <b>'+money0(-I.need)+' de moins par jour</b> que ton budget' : I.need > 0 ? 'tu peux dépasser ton budget d’au plus <b>'+money0(I.need)+' par jour</b>' : 'il faut tenir ton budget actuel'}${I.pace > Math.max(0, I.need) + 2 ? ` ; à ton rythme réel (+${money0(I.pace)} par jour), tu n’y arriverais pas` : I.perf.length ? ' ; ton rythme réel le permet' : ''}.`);
   else lines.push(`Même à 40 $ de moins par jour, la carte ne serait pas à zéro ${I.goalSet ? 'avant le '+dlong(I.goal) : 'd’ici 6 mois'} : il faudrait un revenu en plus ou un paiement fixe en moins.`);
   if (I.base && I.base.low && I.base.low.D < 50) lines.push(`Point serré : Desjardins descend à <b>${money(I.base.low.D)}</b> le ${dday(I.base.low.date).replace(/\.$/, '')}.`);
-  const items = activeRec().slice().sort((x, y) => y.amount - x.amount), tot = items.reduce((a, r) => a + r.amount, 0), income = (c.payAmount||0) * 26 / 12;
+  const items = activeRec().slice().sort((x, y) => y.amount - x.amount), tot = items.reduce((a, r) => a + r.amount, 0);
+  const F = flowSummary(30), flows = flowSlices(F), WS = weeklySpend(12), last4 = WS.slice(-4).filter(w => w.known);
+  const kn4 = last4.reduce((a, w) => a + w.known, 0), avg4 = kn4 ? last4.reduce((a, w) => a + w.other, 0) / kn4 * 7 : null, bud4 = kn4 ? last4.reduce((a, w) => a + w.budget, 0) / kn4 * 7 : 0;
   const ACCL = { desj:'Desjardins', wsc:'WS chèque', capone:'Capital One' };
   return `<section class="card" aria-label="Où tu en es"><h2>Où tu en es</h2>${lines.map(l => `<p class="small" style="margin:0">${l}</p>`).join('')}</section>
   <section class="card" aria-label="Et si"><div class="row between"><h2>Et si…</h2><span class="small muted">dépenses du quotidien</span></div>
@@ -1756,9 +1786,15 @@ function anaMoneyHtml(){
     <div id="wiTxt" class="small"></div>
     ${chartBox('aDebt', 220, 'Dette Capital One selon le scénario')}
     <div class="small muted">Ligne pleine : ton budget actuel. Pointillés : le scénario choisi. La prévision garde tout le reste pareil (paye, paiements fixes, virement vers WS, paiements de carte à chaque paye).</div></section>
-  <section class="card" aria-label="Paiements fixes"><div class="row between"><h2>Paiements fixes</h2><span class="small muted">${money0(tot)} par mois · ${income ? Math.round(tot / income * 100)+' % de ta paye' : ''}</span></div>
-    ${chartBox('aPie', 230, 'Répartition des paiements fixes')}
-    <div class="pielegend">${items.map((r, i) => `<div class="small"><i style="background:${PIE_COLS[i % PIE_COLS.length]}"></i><span>${esc(r.name)}<span class="muted"> · ${ACCL[r.account]||''}</span></span><b class="num">${money0(r.amount)}</b><span class="muted num">${Math.round(r.amount / tot * 100)} %</span></div>`).join('')}</div></section>`;
+  <section class="card" aria-label="Où va ton argent"><div class="row between"><h2>Où va ton argent</h2><span class="small muted">${F.from ? 'du '+dday(F.from)+' au '+dday(F.to) : ''}</span></div>
+    ${F.iv.length ? `<div class="small">Revenus reçus : <b>${money0(F.income)}</b> en ${F.days} jours.${F.rest < 0 ? ` Tu as sorti <b>${money0(-F.rest)} de plus</b> que ce qui est entré : la différence a été prise dans tes comptes ou sur la carte.` : ` Il en reste <b>${money0(F.rest)}</b> pour rembourser la carte ou épargner.`}</div>
+    ${chartBox('aFlow', 230, 'Répartition de l’argent entré')}
+    <div class="pielegend">${flows.map(f => `<div class="small"><i style="background:${f.col}"></i><span>${f.l}${f.n ? '<span class="muted"> · '+f.n+'</span>' : ''}</span><b class="num">${money0(f.v)}</b><span class="muted num">${F.income ? Math.round(f.v / F.income * 100)+' %' : ''}</span></div>`).join('')}</div>`
+      : '<div class="small muted">Il faut au moins deux relevés de soldes, à quelques jours d’écart, pour voir où va ton argent.</div>'}
+    <details><summary class="small">Détail des paiements fixes (${money0(tot)} par mois)</summary><div class="pielegend">${items.map(r => `<div class="small"><i style="background:var(--accent)"></i><span>${esc(r.name)}<span class="muted"> · ${ACCL[r.account]||''}</span></span><b class="num">${money0(r.amount)}</b><span class="muted num">${Math.round(r.amount / tot * 100)} %</span></div>`).join('')}</div></details></section>
+  <section class="card" aria-label="Dépenses courantes"><div class="row between"><h2>Dépenses courantes, semaine par semaine</h2><span class="small muted">jusqu’à 12 semaines</span></div>
+    ${WS.some(w => w.known) ? chartBox('aWeek', 220, 'Dépenses courantes par semaine comparées au budget') + `<div class="small">${avg4!=null ? `Moyenne des 4 dernières semaines : <b>${money0(avg4)}</b> par semaine, pour un budget de ${money0(bud4)} (${avg4 > bud4 ? '<span class="kpi-neg">+'+money0(avg4 - bud4)+'</span>' : '<span class="kpi-pos">−'+money0(bud4 - avg4)+'</span>'}).` : ''} Dépenses courantes = tout ce qui sort de tes comptes à part les paiements fixes, les dépenses spéciales notées dans « Prévus » et les intérêts. Elles sont déduites de tes soldes, donc elles comptent ce que tu oublies de noter.</div>`
+      : '<div class="small muted">Rien encore : il faut des relevés de soldes réguliers.</div>'}</section>`;
 }
 function afterAnaMoney(){
   const I = anaCache || moneyInsight(), el = id => document.getElementById(id), t = TODAY();
@@ -1779,9 +1815,16 @@ function afterAnaMoney(){
   if (sl){ sl.oninput = () => show(+sl.value); }
   const pb = document.querySelector('[data-act="wiPace"]'); if (pb) pb.onclick = e => { e.stopPropagation(); const v = Math.max(-30, Math.min(30, Math.round(I.pace / 5) * 5)); if (sl) sl.value = v; show(v); };
   show(anaDelta);
-  if (typeof Chart!=='undefined' && el('aPie')){ const items = activeRec().slice().sort((x, y) => y.amount - x.amount);
-    charts.push(new Chart(el('aPie'), { type:'doughnut', data:{ labels: items.map(r => r.name), datasets:[{ data: items.map(r => r.amount), backgroundColor: items.map((_, i) => PIE_COLS[i % PIE_COLS.length]), borderColor: css('--surface'), borderWidth:2 }] },
-      options:{ responsive:true, maintainAspectRatio:false, animation:false, cutout:'58%', plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label: it => it.label+' : '+money(it.parsed) } } } } })); }
+  if (typeof Chart!=='undefined' && el('aFlow')){ const F = flowSummary(30), fl = flowSlices(F);
+    charts.push(new Chart(el('aFlow'), { type:'doughnut', data:{ labels: fl.map(f => f.l), datasets:[{ data: fl.map(f => Math.round(f.v)), backgroundColor: fl.map(f => f.col), borderColor: css('--surface'), borderWidth:2 }] },
+      options:{ responsive:true, maintainAspectRatio:false, animation:false, cutout:'58%', plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label: it => it.label+' : '+money0(it.parsed) } } } } })); }
+  if (typeof Chart!=='undefined' && el('aWeek')){ const W0 = weeklySpend(12), f0 = W0.findIndex(w => w.known), W = f0 < 0 ? W0 : W0.slice(f0), sc = w => 1;
+    charts.push(new Chart(el('aWeek'), { data:{ labels: W.map(w => dday(w.start)), datasets:[
+      { type:'bar', label:'Dépenses courantes', data: W.map(w => w.known ? Math.round(w.other * sc(w)) : null), backgroundColor:'#b26a00', borderWidth:0, borderRadius:3, stack:'s', maxBarThickness:28 },
+      { type:'bar', label:'Dépenses spéciales', data: W.map(w => w.known ? Math.round(w.special * sc(w)) : null), backgroundColor:'#d9480f', borderWidth:0, borderRadius:3, stack:'s', maxBarThickness:28 },
+      { type:'bar', label:'Budget du quotidien (mêmes jours)', data: W.map(w => w.known ? Math.round(w.budget) : null), backgroundColor:'transparent', borderColor:css('--ink'), borderWidth:1.5, borderDash:[4,3], borderRadius:3, stack:'b', maxBarThickness:28 } ] },
+      options:{ responsive:true, maintainAspectRatio:false, animation:false, scales:{ x:{ stacked:true, ticks:{ color:css('--muted'), maxTicksLimit:6, maxRotation:0 }, grid:{ display:false } }, y:{ stacked:true, ticks:{ color:css('--muted'), callback: v => money0(v) }, grid:{ color:css('--line') } } },
+        plugins:{ legend:{ position:'bottom', labels:{ color:css('--ink'), boxWidth:10 } }, tooltip:{ callbacks:{ label: it => it.dataset.label+' : '+money0(it.parsed.y) } } } } })); }
 }
 
 // ---------- Physique ----------
