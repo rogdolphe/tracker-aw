@@ -123,6 +123,10 @@ nav.tabs button.plus{justify-self:center;width:52px;height:52px;border-radius:16
 .wkm .dh{display:grid;justify-items:end;font-size:10.5px;color:var(--muted);text-transform:uppercase;padding-right:2px}
 .wkm .dh b{font:700 14px var(--display);color:var(--ink)} .wkm .dh.now,.wkm .dh.now b{color:var(--accent)}
 .negtxt{color:var(--bad)}
+.restbar{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px;border-radius:12px;background:var(--plum);color:#fff;box-shadow:0 4px 14px rgba(68,20,57,.25)}
+.restbar .rt{font:700 20px var(--display);letter-spacing:.04em}.restbar .ghost{color:#fff;border-color:rgba(255,255,255,.5);min-height:32px;padding:2px 10px}
+.restbar.go{background:var(--good)}
+.addbox{display:grid;gap:8px}
 .banner.draftb{background:var(--accent-soft);border:1px solid var(--accent);color:var(--ink);gap:8px;align-items:center}
 .pielegend{display:grid;gap:2px}.pielegend>div{display:grid;grid-template-columns:12px 1fr auto 38px;gap:8px;align-items:center;padding:3px 0;border-top:1px solid var(--line)}
 .pielegend i{width:10px;height:10px;border-radius:2px}.pielegend .num{text-align:right}
@@ -434,7 +438,7 @@ const EXLIB = ["Pronation strap belt", "Rising belt", "Cupping belt", "Back pres
 const COMMUTE = { bixi:'Bixi', metro:'Métro', none:'Aucun' };
 const ACCLABEL = { desj:'Desjardins', wsc:'WS chèque', capone:'Capital One', cash:'Comptant' };
 const nv = x => (x===''||x==null) ? null : Number(x);
-const ALIASES = { 'squat light':'Squat', 'squat complément léger':'Squat', 'pulldown bicep léger':'Pulldown biceps', 'rolling handle':'Rolling handle (câble)' };
+const ALIASES = { 'squat light':'Squat', 'squat complément léger':'Squat', 'pulldown bicep léger':'Pulldown biceps', 'rolling handle':'Rolling handle (câble)', 'back row':'Back row machine', 'row machine':'Back row machine' };
 const canonName = n => ALIASES[String(n).trim().toLowerCase()] || String(n).trim();
 const jsonOr = (v, d) => { try { const o = JSON.parse(String(v||'')); return o && typeof o==='object' ? o : d; } catch(e){ return d; } };
 // Un exercice fait un bras à la fois s'enregistre en deux lignes : « Rising strap (G) » et « Rising strap (D) ».
@@ -1315,6 +1319,31 @@ function setFlexPaid(id, month, date){
   const str = Object.entries(cur).filter(([k]) => k.split('|')[1] >= lim).map(([k,v]) => k.split('|')[0]+':'+v).join(', ');
   enqueue({ t:'settings', values:{ PaiementsFaits: str } });
 }
+function weekReviewData(ws){
+  const t = TODAY(), we = addDays(ws, 6), inW = d => d >= ws && d <= we, R = ratings(), A = (fn) => S.workouts.filter(w => inW(w.date)).reduce((a, w) => a + fn(w), 0);
+  const str = S.workouts.filter(w => inW(w.date) && isStrength(w)), sets = str.reduce((a, w) => a + setsOf(w), 0), cardio = A(w => cardioMin(w) || 0);
+  const club = new Set(clubPractices().filter(c => inW(c.date)).map(c => c.date)).size, xp = xpEvents().filter(e => inW(e.date) && e.xp > 0).reduce((a, e) => a + e.xp, 0);
+  const idx = d => R.ovrHist.length - 1 - diffDays(d, t), end = we < t ? we : t, i1 = idx(end), i0 = idx(addDays(ws, -1));
+  const at = (h, i) => h[Math.max(0, Math.min(h.length-1, i))];
+  const moves = CATS.filter(c => c.k!=='fin').map(c => ({ c, d: Math.floor(at(R.cats[c.k].hist, i1)) - Math.floor(at(R.cats[c.k].hist, i0)) })).filter(m => m.d);
+  const ovr = Math.round(at(R.ovrHist, i1)) - Math.round(at(R.ovrHist, i0));
+  const wk = weeklySpend(3).find(w => w.start===ws);
+  const snaps = snapsReal(), c0 = snaps.filter(x => x.date < ws).pop(), c1 = snaps.filter(x => x.date <= we).pop();
+  const B = S.body || [], b0 = B.filter(x => x.date < ws).pop(), b1 = B.filter(x => x.date <= we).pop();
+  const m = (typeof weeksPlayed==='function' ? weeksPlayed() : []).find(x => x.start===ws);
+  return { ws, we, str:str.length, sets, cardio, club, xp, moves, ovr, wk, card: c0 && c1 && c1!==c0 ? c1.capone - c0.capone : null, weight: b0 && b1 && b1!==b0 ? b1.weight - b0.weight : null, match:m };
+}
+function weekReviewHtml(){
+  const t = TODAY(), dow = parseD(t).getDay(); if (dow!==0 && dow!==1) return '';
+  const ws = dow===0 ? wkStart(t) : addDays(wkStart(t), -7), D = weekReviewData(ws), L = [];
+  L.push(`<b>${D.str}</b> séance${D.str > 1 ? 's' : ''} de force (${D.sets} séries) sur ${WEEK_TARGET} visées${D.cardio ? ' · <b>'+fnum(D.cardio, 0)+' min</b> de cardio' : ''}${D.club ? ' · <b>'+D.club+'</b> soir'+(D.club > 1 ? 's' : '')+' au club' : ''} · <b>${fnum(D.xp, 0)} XP</b> gagnés.`);
+  const up = D.moves.filter(x => x.d > 0).sort((a, b) => b.d - a.d), dn = D.moves.filter(x => x.d < 0).sort((a, b) => a.d - b.d);
+  L.push(`OVR ${D.ovr > 0 ? '<b class="kpi-pos">+'+D.ovr+'</b>' : D.ovr < 0 ? '<b class="kpi-neg">'+D.ovr+'</b>' : 'stable'}${up.length ? ' · en hausse : '+up.slice(0, 4).map(x => esc(SHORT[x.c.k])+' +'+x.d).join(', ') : ''}${dn.length ? ' · en baisse : '+dn.slice(0, 4).map(x => esc(SHORT[x.c.k])+' '+x.d).join(', ') : ''}.`);
+  if (D.wk && D.wk.known) L.push(`Dépenses courantes : <b>${money0(D.wk.other)}</b> pour un budget de ${money0(D.wk.budget)} (${D.wk.known} jours connus)${D.wk.special >= 1 ? ' · dépenses spéciales '+money0(D.wk.special) : ''}${D.card!=null ? ' · carte '+(D.card <= 0 ? '<b class="kpi-pos">−'+money0(-D.card)+'</b>' : '<b class="kpi-neg">+'+money0(D.card)+'</b>') : ''}.`);
+  if (D.weight!=null) L.push(`Poids : <b>${(D.weight > 0 ? '+' : '')+fnum(D.weight)} lb</b> sur la semaine.`);
+  if (D.match && D.match.done) L.push(`Match de la semaine : <b>${({ V:'victoire', D:'défaite', N:'nul' })[D.match.res] || ''} ${esc(D.match.score)}</b>.`);
+  return `<section class="card" aria-label="Bilan de la semaine"><div class="row between"><h2>Bilan de la semaine</h2><span class="small muted">du ${dday(D.ws)} au ${dday(D.we)}</span></div>${L.map(l => `<p class="small" style="margin:0">${l}</p>`).join('')}</section>`;
+}
 function viewJour(){
   const t = TODAY(), d = dayCursor || t, c = cfg();
   const b = latestBal(), f = v => v==null ? '' : String(v).replace('.',',');
@@ -1329,6 +1358,7 @@ function viewJour(){
   const val = (id, def) => (jd.d===d && jd.v[id]!=null) ? jd.v[id] : def;
   const inp = (id, def, extra) => `<input id="${id}" data-j="1" data-orig="${esc(def)}" inputmode="decimal" value="${esc(val(id, def))}" ${extra||''}>`;
   let h = `<header class="top"><div><div class="muted small">${(() => { const r = ratings(), m = matchOf(wkStart(d)); return `<a class="sub" href="#carriere">OVR ${Math.round(r.ovr)} · semaine ${m.score}</a>`; })()}</div><div class="row" style="gap:4px"><button class="ghost" data-act="dayPrev" aria-label="Jour précédent">‹</button><h1>${d===t?'Aujourd’hui':esc(dshort(d))}</h1><button class="ghost" data-act="dayNext" aria-label="Jour suivant" ${d>=t?'disabled':''}>›</button></div></div></header>`;
+  h += weekReviewHtml();   // le dimanche et le lundi
   // Entraînement
   const co = coach(d);
   const gym = todays.some(isStrength), car = todays.some(isCardio), rest = todays.some(w => w.kind==='repos'), club = isClubDay(d);
@@ -2114,6 +2144,8 @@ function sessFromWorkout(w){
 // Brouillon : enregistré dans le téléphone à chaque chiffre tapé. Fermer la fenêtre (×), changer d'app ou
 // voir le téléphone fermer la page ne perd rien : une bannière « Séance en cours » permet de reprendre,
 // et l'app rouvre la séance d'elle-même si tu y as touché dans les 90 dernières minutes.
+// Exercices faits récemment (le plus récent d'abord), sans le cardio.
+function recentExercises(max){ const out = []; for (let i = S.workouts.length - 1; i >= 0 && out.length < max; i--){ (S.workouts[i].exercises||[]).forEach(e => { if (e.kind!=='cardio' && !out.includes(e.name)) out.push(e.name); }); } return out.slice(0, max); }
 function saveDraft(){ if (!sess) return; sess.updated = Date.now(); const c = Object.assign({}, sess); delete c._other; lsSet('cap3-draft', c); }
 function draftInfo(){ const d = lsGet('cap3-draft'); if (!d || !d.exercises) return null;
   const n = d.exercises.reduce((a, x) => a + (x.kind==='cardio' ? (x.done ? 1 : 0) : (x.sets||[]).filter(z => z.done).length), 0);
@@ -2180,28 +2212,59 @@ function ssCard(g, letter, canLink){
       return `<div class="tourex"><div class="small"><b class="sslab">${letter}${k+1}</b> ${esc(x.name)}</div>${roundRows(x, i, r, true)}</div>`; }).join('')}</div>`).join('')}
     <div class="row between"><button class="ghost" data-s="addRound" data-g="${g.ss}">+ tour</button><button class="ghost" data-s="grpAll" data-g="${g.ss}">${all ? '✓ Tout fait' : 'Tout cocher'}</button></div></div>`;
 }
+// Repos après la série j de l'exercice i : tout de suite, sauf dans un superset où il attend la fin du tour.
+function restAfter(i, j){ const x = sess.exercises[i]; if (!x || x.kind==='cardio') return;
+  if (x.uni && j % 2 === 0) return;   // côté G : on attend le côté D
+  if (x.ss){ const mem = sess.exercises.filter(y => y.ss===x.ss), r = x.uni ? Math.floor(j/2) : j, last = mem[mem.length-1];
+    if (x!==last){ const rr = (y) => y.uni ? y.sets.slice(2*r, 2*r+2) : [y.sets[r]]; if (!mem.every(y => rr(y).every(z => !z || z.done))) return; } }
+  startRest(x); }
 function addSetTo(x){
   if (x.uni){ const g = x.sets[x.sets.length-2] || {}, d = x.sets[x.sets.length-1] || {};
     x.sets.push(Object.assign({}, g, { side:'G', done:false }), Object.assign({}, d, { side:'D', done:false })); }
   else { const l = x.sets[x.sets.length-1] || {}; x.sets.push(Object.assign({}, l, { done:false })); }
 }
+// ---- Minuterie de repos : part quand tu coches une série (dans un superset : à la fin du tour).
+// L'heure de fin est gardée dans le téléphone : si tu changes d'app, le temps continue de compter.
+// À zéro : le téléphone vibre (si l'app est à l'écran) et la barre devient verte.
+const REST_DEF = { reps:90, assist:90, bw:75, band:60, bandhold:60, time:60, skill:60 };
+let restTick = null;
+const restPref = () => +(lsGet('cap3-restpref') || 0);   // 0 = selon l'exercice
+function startRest(x){ const sec = restPref() || REST_DEF[x.kind] || 90; lsSet('cap3-rest', { end: Date.now() + sec*1000, sec, name: x.name, buzzed:false }); drawRest(); }
+function drawRest(){
+  const R = lsGet('cap3-rest'), bar = document.getElementById('restBar'); clearInterval(restTick);
+  if (!bar) return; if (!R){ bar.hidden = true; return; }
+  const paint = () => { const left = Math.round((R.end - Date.now()) / 1000); bar.hidden = false;
+    if (left > 0){ bar.className = 'restbar'; bar.querySelector('.rt').textContent = 'Repos '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0'); bar.querySelector('.rn').textContent = 'après '+R.name; }
+    else { bar.className = 'restbar go'; bar.querySelector('.rt').textContent = 'C’est reparti !'; bar.querySelector('.rn').textContent = left > -60 ? '' : 'depuis '+Math.round(-left/60)+' min';
+      if (!R.buzzed){ R.buzzed = true; lsSet('cap3-rest', R); try { navigator.vibrate && navigator.vibrate([300,150,300]); } catch(e){} try { const ac = new (window.AudioContext||window.webkitAudioContext)(), o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 880; g.gain.value = .12; o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + .25); } catch(e){} }
+      if (left < -600){ lsSet('cap3-rest', null); bar.hidden = true; clearInterval(restTick); } } };
+  paint(); restTick = setInterval(paint, 500);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) drawRest(); });
+function restBarHtml(){ const p = restPref();
+  return `<div id="restBar" class="restbar" hidden><div><b class="rt"></b> <span class="small rn"></span></div><div class="row" style="gap:4px"><button class="ghost" data-s="restAdd">+30 s</button><button class="ghost" data-s="restStop">Passer</button></div></div>
+    <details class="small"><summary>Durée du repos : ${p ? p+' s' : 'selon l’exercice (90 s charges, 60 s bandes)'}</summary><div class="row">${[0,60,90,120,180].map(v => `<button class="seg" data-s="restPref" data-v="${v}" aria-pressed="${p===v}">${v ? v+' s' : 'Auto'}</button>`).join('')}</div></details>`; }
 function renderSession(el){
   el = el || document.getElementById('sheetBody'); if (!el) return;
   const P = S.program;
   const t = document.querySelector('.sheet header h2'); if (t) t.textContent = sessTitle();
-  const datalist = `<datalist id="exlib">${Array.from(new Set([...(S.exlib||[]), ...S.workouts.flatMap(w => (w.exercises||[]).map(e=>e.name))])).map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
+  const inSess = new Set(sess.exercises.map(x => x.name)), recent = recentExercises(40), quick = recent.filter(n => !inSess.has(n)).slice(0, 12);
+  const datalist = `<datalist id="exlib">${Array.from(new Set([...recent, ...(S.exlib||[]), ...S.workouts.flatMap(w => (w.exercises||[]).map(e=>e.name))])).map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
   const G = sessGroups(); let L = 0;
   const cards = G.map((g, gi) => { const nx = G[gi+1], lastX = sess.exercises[g.idx[g.idx.length-1]];
     const canLink = !!nx && lastX.kind!=='cardio' && sess.exercises[nx.idx[0]].kind!=='cardio';
     return g.ss && g.idx.length > 1 ? ssCard(g, String.fromCharCode(65 + L++), canLink) : exCard(g.idx[0], canLink); }).join('');
   el.innerHTML = `${P && !sess.editId ? `<div class="row"><span class="small muted">Séance :</span>${[...P.rotation,'libre'].map(k => `<button class="seg" data-s="switch" data-v="${k}" aria-pressed="${sess.kind===k}">${k==='libre'?'Libre':k}</button>`).join('')}</div>` : ''}
+   ${restBarHtml()}
    ${sess._other ? `<div class="banner draftb small row between"><span>Tu as une autre séance commencée : ${esc(sess._other)}. Si tu notes ici, elle sera remplacée.</span><button class="ghost" data-s="resumeOther">La reprendre</button></div>` : ''}
    <label class="f" for="sDate">Date<input id="sDate" type="date" value="${sess.date}"></label>
    ${sess.why && sess.why.length ? `<details><summary>Pourquoi cette séance</summary>${sess.why.map(x => `<div class="small">• ${esc(x)}</div>`).join('')}</details>` : ''}
    ${sess.warmup && sess.warmup.length ? `<details class="warmup" open><summary><b>Échauffement d’abord</b></summary><ul>${sess.warmup.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></details>` : ''}
    <div class="muted small">Les chiffres en gris sont ceux prévus. Touche ✓ quand une série est faite, ou change un chiffre : la série se coche toute seule. « ⛓ Superset » lie un exercice au suivant ; « Un bras à la fois » sépare gauche et droite.</div>
    ${cards}
-   <div class="row"><input id="newEx" list="exlib" placeholder="Ajouter un exercice" style="flex:1"><button data-s="addEx">Ajouter</button></div>${datalist}
+   <div class="ex addbox"><b>Ajouter un exercice</b>
+     ${quick.length ? `<div class="small muted">Tes exercices récents, touche pour ajouter :</div><div class="chips">${quick.map(n => `<button class="chip" data-s="addRecent" data-v="${esc(n)}">+ ${esc(n)}</button>`).join('')}</div>` : ''}
+     <div class="row"><input id="newEx" list="exlib" placeholder="Ou cherche un exercice (tape quelques lettres)" style="flex:1"><button data-s="addEx">Ajouter</button></div>${datalist}</div>
    <div class="ex"><b>Ressenti</b><div class="row">${['Facile','Correct','Dur'].map(f => `<button class="seg" data-s="feel" data-v="${f}" aria-pressed="${sess.feel===f}">${f}</button>`).join('')}</div>
      <b>Douleur ?</b><div class="row">${['Aucune',...PAIN_OPTS].map(p => `<button class="seg" data-s="pain" data-v="${p}" aria-pressed="${p==='Aucune' ? !(sess.pains||[]).length : (sess.pains||[]).includes(p)}">${p}</button>`).join('')}</div>
      <div class="muted small">Ces réponses ajustent la prochaine séance suggérée.</div></div>
@@ -2214,10 +2277,14 @@ function renderSession(el){
       else if (!isNaN(j) && x.sets[j]){ x.sets[j][f] = num(t.value); x.sets[j].done = true;
         const row = t.closest('.setrow2'); if (row){ row.classList.add('done'); row.querySelectorAll('input').forEach(n => n.classList.remove('plan')); const ck = row.querySelector('.ck'); if (ck) ck.setAttribute('aria-pressed', 'true'); } } }
     saveDraft(); };
-  el.onchange = el.oninput;
+  el.onchange = e => { el.oninput(e); const t = e.target, i = +t.dataset.i, j = +t.dataset.j; if (t.dataset.f && !isNaN(i) && !isNaN(j)) restAfter(i, j); };
+  drawRest();
   el.onclick = e => { const b = e.target.closest('[data-s]'); if (!b) return; const a = b.dataset.s, i = +b.dataset.i, j = +b.dataset.j, x = sess.exercises[i];
     const grp = g => sess.exercises.filter(y => y.ss===g);
-    if (a==='done'){ const z = x.sets[j]; z.done = !z.done; }
+    if (a==='done'){ const z = x.sets[j]; z.done = !z.done; if (z.done) restAfter(i, j); }
+    if (a==='restAdd'){ const R = lsGet('cap3-rest'); if (R){ R.end = Math.max(R.end, Date.now()) + 30000; R.buzzed = false; lsSet('cap3-rest', R); drawRest(); } return; }
+    if (a==='restStop'){ lsSet('cap3-rest', null); drawRest(); return; }
+    if (a==='restPref'){ lsSet('cap3-restpref', +b.dataset.v); }
     if (a==='switch'){ if (b.dataset.v===sess.kind) return; const d = sess.date; sess = buildSession(b.dataset.v, d); }
     if (a==='exAll'){ const all = x.sets.length && x.sets.every(z => z.done); x.sets.forEach(z => z.done = !all); }
     if (a==='grpAll'){ const xs = grp(b.dataset.g), all = xs.every(y => y.sets.every(z => z.done)); xs.forEach(y => y.sets.forEach(z => z.done = !all)); }
@@ -2238,7 +2305,7 @@ function renderSession(el){
     if (a==='link'){ const y = sess.exercises[i+1]; if (!y) return; const id = x.ss || y.ss || uid('g'), old = y.ss;
       if (old && old!==id) sess.exercises.forEach(z => { if (z.ss===old) z.ss = id; }); x.ss = id; y.ss = id; }
     if (a==='unlink'){ sess.exercises.forEach(z => { if (z.ss===b.dataset.g) z.ss = null; }); }
-    if (a==='addEx'){ const n = document.getElementById('newEx').value.trim(); if (!n) return; const k = guessKind(n);
+    if (a==='addEx' || a==='addRecent'){ const n = canonName(a==='addRecent' ? b.dataset.v : document.getElementById('newEx').value.trim()); if (!n) return; const k = guessKind(n);
       const nx = newEx({ name:n, kind:k, reps: k==='cardio' ? '20' : (k==='time'||k==='bandhold') ? '20-40' : '10-12' }, (phaseNow()||{sets:2}).sets); if (k==='cardio') nx.type = CARDIO_TYPES.find(t => t.toLowerCase().startsWith(n.toLowerCase().slice(0,4))) || 'Autre'; sess.exercises.push(nx); }
     if (a==='allDone'){ sess.exercises.forEach(y => { if (y.kind==='cardio') y.done = true; else y.sets.forEach(z => z.done = true); }); }
     if (a==='discard'){ lsSet('cap3-draft', null); closeSheet(); return; }
