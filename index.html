@@ -608,8 +608,10 @@ function planMeta(note){ const n = String(note||''), m = n.match(/\s*\[([^\]]*)\
   return out; }
 function planNote(desc, time, remind){ const meta = [time || null, remind!=null ? 'rappel '+remind+' j' : null].filter(Boolean); return (desc||'').trim() + (meta.length ? ' ['+meta.join(' · ')+']' : ''); }
 const hh = t => { if (!t) return ''; const [h, m] = t.split(':'); return (+h)+' h'+(m!=='00' ? ' '+m : ''); };
-const REMIND_OPTS = [[null,'Aucun'],[0,'Le jour même'],[1,'La veille'],[2,'2 jours avant'],[7,'1 semaine avant']];
-const remindTxt = r => r==null ? '' : r===0 ? 'rappel le jour même' : r===1 ? 'rappel la veille' : r===7 ? 'rappel 1 semaine avant' : 'rappel '+r+' jours avant';
+// Rappel = chaque jour, à partir de N jours avant jusqu'au jour même (dans l'app et en notification, une fois par jour).
+const REMIND_OPTS = [[null,'Aucun'],[0,'Le jour même'],[1,'La veille'],[2,'2 jours avant'],[3,'3 jours avant'],[7,'1 semaine avant'],[14,'2 semaines avant']];
+const remindFrom = r => r===1 ? 'la veille' : r===7 ? '1 semaine avant' : r===14 ? '2 semaines avant' : r+' jours avant';
+const remindTxt = r => r==null ? '' : r===0 ? 'rappel le jour même' : 'rappel chaque jour dès '+remindFrom(r);
 // Rappels du jour : un prévu est « à rappeler » de (date − rappel) jusqu'à sa date. Un événement sans rappel choisi est rappelé le jour même.
 const remindOf = p => p.remind!=null ? p.remind : (p.evt ? 0 : null);
 function dueReminders(t){ t = t || TODAY(); return (S.allPlanned||[]).filter(p => { const r = remindOf(p); return r!=null && p.date >= t && addDays(p.date, -r) <= t; }); }
@@ -2708,13 +2710,15 @@ function openPlanned(id, kind){
       <label class="f" for="pTime">Heure <span class="muted">(facultatif)</span><input id="pTime" type="time" value="${cur && cur.time ? cur.time : ''}"></label></div>
     <label class="f" for="pAmt">${st.kind==='evt' ? 'Combien ça devrait coûter ($) <span class="muted">(facultatif)</span>' : 'Montant ($)'}<input id="pAmt" inputmode="decimal" value="${cur && cur.amount ? String(cur.amount).replace('.',',') : ''}" placeholder="${st.kind==='evt' ? 'ex. 60' : ''}"></label>
     <div class="small muted">Compte ${st.kind==='evt' ? 'qui paiera' : ''}</div><div class="row">${segs('acc', Object.entries(ACC), st.account)}</div>
-    <div class="small muted">Rappel</div><div class="row">${segs('remind', REMIND_OPTS.map(([v, l]) => [v==null ? 'none' : v, l]), st.remind==null ? 'none' : st.remind)}</div>
+    <div class="small muted">Me le rappeler chaque jour à partir de</div><div class="row">${segs('remind', REMIND_OPTS.map(([v, l]) => [v==null ? 'none' : v, l]), st.remind==null ? 'none' : st.remind)}
+      <label class="small" style="display:inline-flex;align-items:center;gap:6px">ou <input id="pRemN" class="xs" inputmode="numeric" style="width:56px" value="${st.remind!=null && !REMIND_OPTS.some(([v]) => v===st.remind) ? st.remind : ''}" aria-label="Nombre de jours avant"> jours avant</label></div>
     <div class="muted small">${st.kind==='evt' ? 'Le rappel apparaît en haut de Jour (et en notification si tu l’as activée). Le coût entre dans tes prévisions à cette date ; tes soldes réels ne bougent pas.' : 'Ça change seulement la prévision. Tes soldes réels ne bougent pas.'}</div>
     <button class="primary" id="pSave">${cur ? 'Enregistrer les changements' : st.kind==='evt' ? 'Ajouter l’événement' : 'Ajouter au plan'}</button>
     ${cur ? `<div class="row"><a class="ghost btnlink" id="pGcal" target="_blank" rel="noopener">Ajouter à Google Agenda</a><button class="ghost" id="pIcs">Fichier agenda (.ics)</button><button class="ghost" id="pDel">Supprimer</button></div>` : ''}`;
   const keep = el => ({ desc: el.querySelector('#pDesc').value, date: el.querySelector('#pDate').value, time: el.querySelector('#pTime').value, amt: el.querySelector('#pAmt').value });
   openSheet(cur ? 'Modifier' : 'Prévoir', body(), el => {
     const fill = () => { if (cur){ const g = el.querySelector('#pGcal'); if (g) g.href = gcalUrl(cur); } }; fill();
+    el.addEventListener('input', e => { if (e.target.id==='pRemN' && e.target.value.trim()) el.querySelectorAll('[data-p="remind"]').forEach(x => x.setAttribute('aria-pressed', 'false')); });
     el.onclick = e => { const b = e.target.closest('[data-p]');
       if (b){ const k = b.dataset.p, v = b.dataset.v, kept = keep(el);
         if (k==='kind'){ if (v==='evt' && st.kind!=='evt' && st.remind==null) st.remind = 1; if (v!=='evt' && st.kind==='evt' && !cur) st.remind = null; st.kind = v; }
@@ -2722,7 +2726,8 @@ function openPlanned(id, kind){
         el.innerHTML = body(); fill(); el.querySelector('#pDesc').value = kept.desc; el.querySelector('#pDate').value = kept.date; el.querySelector('#pTime').value = kept.time; el.querySelector('#pAmt').value = kept.amt; return; }
       if (e.target.id==='pIcs' && cur){ downloadIcs(cur); return; }
       if (e.target.id==='pDel' && cur){ confirmIn(e.target, 'Sûr ?', () => { sim = null; enqueue({ t:'delIncome', id:cur._id }); closeSheet(); toast('Retiré.'); }); return; }
-      if (e.target.id==='pSave'){ const k = keep(el), amt = num(k.amt);
+      if (e.target.id==='pSave'){ const k = keep(el), amt = num(k.amt), rn = parseInt(el.querySelector('#pRemN').value, 10);
+        if (!isNaN(rn) && rn >= 0) st.remind = Math.min(rn, 90);
         if (!k.date){ toast('Choisis une date.'); return; }
         if (st.kind==='evt' && !k.desc.trim()){ toast('Donne un nom à l’événement.'); return; }
         if (st.kind!=='evt' && !amt){ toast('Indique le montant.'); return; }
@@ -2742,7 +2747,8 @@ function downloadIcs(p){
   const L = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Woarg//FR','BEGIN:VEVENT','UID:'+p._id+'@woarg','DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z',
     p.time ? 'DTSTART;TZID=America/Toronto:'+icsDate(p.date, p.time) : 'DTSTART;VALUE=DATE:'+icsDate(p.date), p.time ? 'DTEND;TZID=America/Toronto:'+evtEnd(p) : 'DTEND;VALUE=DATE:'+evtEnd(p),
     'SUMMARY:'+esc2(p.desc || 'Événement'), 'DESCRIPTION:'+esc2(evtDetails(p))];
-  if (r!=null) L.push('BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+esc2(p.desc || 'Rappel'), 'TRIGGER:'+(p.time ? (r ? '-P'+r+'D' : '-PT2H') : (r ? '-P'+r+'DT-9H' : 'PT9H')), 'END:VALARM');
+  if (r!=null){ const ds = r <= 7 ? Array.from({ length:r+1 }, (_, i) => r - i) : Array.from(new Set([r, 7, 3, 1, 0]));
+    ds.forEach(n => L.push('BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+esc2(p.desc || 'Rappel'), 'TRIGGER:'+(p.time ? (n ? '-P'+n+'D' : '-PT2H') : (n ? '-P'+n+'DT-9H' : 'PT9H')), 'END:VALARM')); }
   L.push('END:VEVENT','END:VCALENDAR');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([L.join('\r\n')], { type:'text/calendar' })); a.download = (p.desc || 'evenement').replace(/[^\w\- ]+/g,'').trim().slice(0,40) + '.ics'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
