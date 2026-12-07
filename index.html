@@ -39,7 +39,9 @@
   --c-desj:#5cc06d; --c-ws:#a38bff; --c-cap:#ff7a3d; color-scheme:dark;}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 var(--body)}
-body{padding-bottom:84px;padding-top:env(safe-area-inset-top)}
+body{padding-bottom:84px;padding-top:env(safe-area-inset-top);overflow-x:clip}
+table.ptab td:first-child{white-space:normal}
+input[type=checkbox]{width:22px!important;height:22px;accent-color:var(--accent);flex:none}
 h1,h2,h3{font-family:var(--display);font-weight:700;letter-spacing:.01em;margin:0;text-wrap:balance}
 h1{font-size:28px;line-height:1.05}
 h2{font-size:21px;text-transform:uppercase;letter-spacing:.04em}
@@ -94,7 +96,7 @@ nav.tabs button.plus{justify-self:center;width:52px;height:52px;border-radius:16
 /* Saisie : une ligne par série (G et D séparés), cochée = fond vert ; chiffres prévus en gris */
 .sets{display:grid;gap:4px}
 .exh{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:start}
-.setrow2{display:grid;grid-template-columns:40px 1fr 42px 24px;align-items:center;gap:6px;padding:4px 6px;border-radius:10px}
+.setrow2{display:grid;grid-template-columns:40px 1fr 42px 34px;align-items:center;gap:6px;padding:4px 6px;border-radius:10px}
 .setrow2 .k{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .setrow2 .k i{display:inline-block;width:14px}
 .setrow2 .v{display:flex;align-items:center;gap:4px;flex-wrap:nowrap;min-width:0}
@@ -121,12 +123,14 @@ nav.tabs button.plus{justify-self:center;width:52px;height:52px;border-radius:16
 .wkm .lab{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wkm .num{text-align:right;padding:3px 2px;border-radius:5px;font-variant-numeric:tabular-nums}
 .wkm .num.neg{background:var(--bad-soft);color:var(--bad);font-weight:700}
+.evdot{display:block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin:2px 0 0 auto}
 .wkm .dh{display:grid;justify-items:end;font-size:10.5px;color:var(--muted);text-transform:uppercase;padding-right:2px}
 .wkm .dh b{font:700 14px var(--display);color:var(--ink)} .wkm .dh.now,.wkm .dh.now b{color:var(--accent)}
 .negtxt{color:var(--bad)}
 .restbar{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px;border-radius:12px;background:var(--plum);color:#fff;box-shadow:0 4px 14px rgba(68,20,57,.25)}
 .restbar .rt{font:700 20px var(--display);letter-spacing:.04em}.restbar .ghost{color:#fff;border-color:rgba(255,255,255,.5);min-height:32px;padding:2px 10px}
 .restbar.go{background:var(--good)}
+.restbar[hidden]{display:none}
 .addbox{display:grid;gap:8px}
 .banner.draftb{background:var(--accent-soft);border:1px solid var(--accent);color:var(--ink);gap:8px;align-items:center}
 .pielegend{display:grid;gap:2px}.pielegend>div{display:grid;grid-template-columns:12px 1fr auto 38px;gap:8px;align-items:center;padding:3px 0;border-top:1px solid var(--line)}
@@ -243,6 +247,8 @@ button.seg[aria-pressed="true"]{background:var(--plum);color:#fff;border-color:#
 .why{display:grid;gap:2px}
 .exfull{display:grid;gap:6px;padding:6px 0}
 .exfull>div{padding-top:6px;border-top:1px solid var(--line)} .exfull>div:first-child{border-top:0;padding-top:0}
+a.btnlink{display:inline-flex;align-items:center;font:600 15px var(--body);color:var(--accent);text-decoration:none;padding:6px 8px;min-height:36px;border-radius:10px}
+.obj.tap:hover{background:var(--accent-soft);border-radius:10px}
 .tap{cursor:pointer} tr.tap:hover td,.histitem.tap:hover{background:var(--accent-soft)}
 .hsum{overflow-wrap:anywhere}
 .star-pr{color:var(--accent);font-size:13px}
@@ -257,6 +263,7 @@ button.seg[aria-pressed="true"]{background:var(--plum);color:#fff;border-color:#
 .cal2 .cal-none{opacity:.55}
 .cal2 .cal-fut{background:transparent!important;box-shadow:inset 0 0 0 1px var(--line)}
 .cal2 .now{box-shadow:0 0 0 2px var(--accent)}
+@media (min-width:760px){nav.tabs{padding-left:calc(50% - 360px);padding-right:calc(50% - 360px)}}
 </style>
 </head>
 <body>
@@ -346,7 +353,8 @@ function project(cfgIn, rec, start, opt) {
     const ov = opt.payOverride ? opt.payOverride[s] : null;
     if (pay) { const amt = ov != null ? ov : cfg.payAmount; D += amt; payIn = amt; ev.push('Paye'); itm.push({ l:'Paye', a:amt, acc:'desj' }); }
     const ex = opt.extra ? opt.extra[s] : null;
-    if (ex) { D += ex.desj || 0; W += ex.wsc || 0; C += ex.capone || 0; ev.push('Prévu'); ['desj','wsc','capone'].forEach(k => { if (ex[k]) itm.push({ l:'Prévu', a: k==='capone' ? -ex[k] : ex[k], acc:k, planned:true }); }); }
+    if (ex) { D += ex.desj || 0; W += ex.wsc || 0; C += ex.capone || 0; ev.push('Prévu'); const pl = (S.planned||[]).filter(p => p.date===s && p.desc).map(p => p.desc), plL = 'Prévu'+(pl.length ? ' : '+pl.join(', ') : '');
+      ['desj','wsc','capone'].forEach(k => { if (ex[k]) itm.push({ l:plL, a: k==='capone' ? -ex[k] : ex[k], acc:k, planned:true }); }); }
     rec.forEach(r => {
       if (r.until && r.until > r.day) return;
       if (!recurOn(r, s)) return;
@@ -511,7 +519,7 @@ function parseRaw(R){
   R.series.forEach(r => { const wo = map[String(r[0])]; if (!wo) return; const sd = sideOf(String(r[2])), name = canonName(sd.name), side = sd.side;
     const ch = r[4], reps = nv(r[5]), t = nv(r[6]);
     const isBand = typeof ch==='string' && ch!=='' && isNaN(+String(ch).replace(',','.'));
-    const band = isBand ? String(ch).replace(/^Bande\s*/i,'') : null, wt = isBand ? null : nv(ch);
+    const band = isBand ? String(ch).replace(/^Bande\s*/i,'') : null, wt0 = isBand ? null : nv(ch), wt = wt0!=null && wt0 <= 1 && !/assist/i.test(name) ? null : wt0;
     const kind = /assist/i.test(name) ? 'assist' : isBand ? (t!=null ? 'bandhold' : 'band') : t!=null ? 'time' : (wt==null ? 'bw' : 'reps');
     let x = wo.exercises.find(e => e.name===name && e.kind!=='cardio');
     if (!x){ x = { name, kind, band, sets:[] }; wo.exercises.push(x); }
@@ -533,7 +541,9 @@ function parseRaw(R){
     S.days[d] = { _id:d, date:d, spent:nv(r[1]), smokeLogged:logged, cig, weed, commute: comKey[r[3]] || null, note:String(r[4]||'') }; });
   S.exlib = Array.from(new Set([...EXLIB, ...R.series.map(r => canonName(sideOf(String(r[2])).name))]));
   const allInc = (R.revenus || []);
-  S.planned = allInc.filter(r => /^prévu/i.test(String(r[2]))).map(r => ({ _id:String(r[0]), date:String(r[1]), kind: /revenu/i.test(String(r[2])) ? 'rev' : 'dep', amount:+r[3]||0, account: accKey[r[4]] || 'desj', desc:String(r[5]||'') })).filter(x => x.amount).sort((a,b) => a.date<b.date?-1:1);
+  const allPlan = allInc.filter(r => /^prévu/i.test(String(r[2]))).map(r => Object.assign({ _id:String(r[0]), date:String(r[1]).slice(0,10), kind: /revenu/i.test(String(r[2])) ? 'rev' : 'dep', evt: /[ée]v[ée]nement/i.test(String(r[2])), amount:+r[3]||0, account: accKey[r[4]] || 'desj' }, planMeta(r[5]))).sort((a,b) => (a.date+(a.time||'')) < (b.date+(b.time||'')) ? -1 : 1);
+  S.allPlanned = allPlan;                          // tout : événements sans coût compris
+  S.planned = allPlan.filter(x => x.amount);       // ce qui compte dans les prévisions d'argent
   S.club = (R.club2 || []).map(r => ({ _id:String(r[0]), date:String(r[1]).slice(0,10), type:String(r[2]||'Pratique'), matches:+r[3]||0, level:String(r[4]||'').trim(), won:+r[5]||0, lost:+r[6]||0, place:+r[7]||null, note:String(r[8]||'') })).sort((a,b) => a.date<b.date?-1:1);
   S.rivals = String(reg['Rivaux']||'').split(',').map(x => x.trim()).filter(Boolean);
   setBands(String(reg['Bandes']||'').split(',').concat(R.series.map(r => r[4]).filter(v => typeof v==='string' && /^Bande\s/i.test(v)).map(v => v.replace(/^Bande\s*/i,''))).filter(b => b && b!=='Poignées'));
@@ -575,7 +585,7 @@ function renderSync(){ const el = document.getElementById('syncLine'); if (el) e
 function syncLine(){
   const n = outbox.length;
   const t = sync.state==='sync' ? 'Synchronisation…' : sync.state==='err' ? 'Pas envoyé ('+esc(sync.err)+')'+(n?' · '+n+' entrée'+(n>1?'s':'')+' en attente':'') : sync.at ? 'Synchronisé à '+sync.at.toLocaleTimeString('fr-CA',{hour:'2-digit',minute:'2-digit'}) : 'Données de l’appareil';
-  return `<div id="syncLine" class="row between small"><span class="pill ${sync.state==='err'?'miss':sync.state==='ok'?'ok':'na'}">${t}</span>${sync.state==='err'?'<button class="ghost" data-act="retry">Réessayer</button>':''}</div>`;
+  return `<div id="syncLine" class="row between small"><span style="white-space:normal;min-width:0" class="pill ${sync.state==='err'?'miss':sync.state==='ok'?'ok':'na'}">${t}</span>${sync.state==='err'?'<button class="ghost" data-act="retry">Réessayer</button>':''}</div>`;
 }
 
 // ===== Calculs dérivés =====
@@ -592,6 +602,18 @@ function latestBal(){
   return out;
 }
 function actualSpend(){ const m = {}; Object.values(S.days).forEach(d => { if (d.spent!=null) m[d._id] = d.spent; }); return m; }
+// Note d'un prévu : « Souper chez Lou [19:00 · rappel 1 j] » → titre, heure, rappel (jours avant).
+function planMeta(note){ const n = String(note||''), m = n.match(/\s*\[([^\]]*)\]\s*$/), out = { desc: m ? n.slice(0, m.index).trim() : n.trim(), time:null, remind:null };
+  if (m) m[1].split('·').map(x => x.trim()).forEach(x => { if (/^\d{1,2}:\d{2}$/.test(x)) out.time = x.padStart(5,'0'); const r = x.match(/rappel\s+(\d+)\s*j/i); if (r) out.remind = +r[1]; });
+  return out; }
+function planNote(desc, time, remind){ const meta = [time || null, remind!=null ? 'rappel '+remind+' j' : null].filter(Boolean); return (desc||'').trim() + (meta.length ? ' ['+meta.join(' · ')+']' : ''); }
+const hh = t => { if (!t) return ''; const [h, m] = t.split(':'); return (+h)+' h'+(m!=='00' ? ' '+m : ''); };
+const REMIND_OPTS = [[null,'Aucun'],[0,'Le jour même'],[1,'La veille'],[2,'2 jours avant'],[7,'1 semaine avant']];
+const remindTxt = r => r==null ? '' : r===0 ? 'rappel le jour même' : r===1 ? 'rappel la veille' : r===7 ? 'rappel 1 semaine avant' : 'rappel '+r+' jours avant';
+// Rappels du jour : un prévu est « à rappeler » de (date − rappel) jusqu'à sa date. Un événement sans rappel choisi est rappelé le jour même.
+const remindOf = p => p.remind!=null ? p.remind : (p.evt ? 0 : null);
+function dueReminders(t){ t = t || TODAY(); return (S.allPlanned||[]).filter(p => { const r = remindOf(p); return r!=null && p.date >= t && addDays(p.date, -r) <= t; }); }
+const whenTxt = (date, t) => { const n = diffDays(t || TODAY(), date); return n===0 ? 'Aujourd’hui' : n===1 ? 'Demain' : 'Dans '+n+' jours, '+DOW[parseD(date).getDay()]+' '+dday(date); };
 function plannedExtra(after, upto, withRev){
   const ex = {};
   (S.planned||[]).forEach(p => { if (p.date <= after || (upto && p.date > upto)) return; if (p.kind==='rev' && !withRev) return;
@@ -627,14 +649,29 @@ function overdraftAlerts(){
   return out;
 }
 // ---- Les 7 prochains jours : solde prévu de chaque compte, jour par jour (rouge = sous zéro) ----
+function upcomingHtml(t){
+  const due = dueReminders(t), dueIds = new Set(due.map(p => p._id));
+  const later = (S.allPlanned||[]).filter(p => p.date >= t && !dueIds.has(p._id) && p.date <= addDays(t, 30) && (p.evt || p.remind!=null)).slice(0, 3);
+  markSeen(due, t);
+  const line = (p, strong) => `<div class="obj tap" data-act="editPlanned" data-id="${esc(p._id)}" role="button" tabindex="0"><div class="ic ${p.evt ? 'open' : p.kind==='rev' ? 'ok' : 'open'}">${p.evt ? '◆' : p.kind==='rev' ? '+' : '−'}</div>
+    <div><b>${strong ? whenTxt(p.date, t)+(p.time ? ' · '+hh(p.time) : '')+' : ' : ''}${esc(p.desc || (p.kind==='rev' ? 'Revenu prévu' : 'Dépense prévue'))}</b>
+    <div class="muted small">${strong ? '' : whenTxt(p.date, t)+(p.time ? ' · '+hh(p.time) : '')+' · '}${p.amount ? (p.kind==='rev' ? '+' : '~')+money0(p.amount)+' · '+ACC[p.account] : 'pas de coût prévu'}</div></div><span></span></div>`;
+  const notif = notifState();
+  return `<section class="card" aria-label="À venir"><div class="row between"><h2>À venir</h2><button class="ghost" data-act="addEvent">+ Événement</button></div>
+    ${due.length ? due.map(p => line(p, true)).join('') : (later.length ? '' : '<div class="muted small">Rien de prévu. Ajoute un souper, un voyage, un rendez-vous : je te le rappelle et son coût entre dans tes prévisions.</div>')}
+    ${later.length ? `<div class="small muted" style="margin-top:4px">Ensuite</div>${later.map(p => line(p, false)).join('')}` : ''}
+    ${notif==='default' && (due.length || later.length) ? `<div class="small"><button class="ghost" data-act="notifOn">🔔 Recevoir aussi les rappels en notification</button></div>` : ''}</section>`;
+}
 function weekMoneyHtml(){
   const b = latestBal(); if (!b.date) return '';
   const t = TODAY(), end = addDays(t, 6), pj = runProjection({ days: Math.max(1, diffDays(b.date, end)) }); if (!pj) return '';
   const rows = []; for (let d = t; d <= end; d = addDays(d, 1)){ const r = pj.rows.filter(x => x.date <= d).pop(); if (r) rows.push(Object.assign({}, r, { date:d, it: r.date===d ? r.it : [] })); }
-  const lim = cfg().capone.limit || Infinity, n0 = v => Math.round(v).toLocaleString('fr-CA'), nk = v => Math.abs(v) >= 1000 ? (v/1000).toLocaleString('fr-CA', { minimumFractionDigits:2, maximumFractionDigits:2 })+'k' : n0(v);
+  const lim = cfg().capone.limit || Infinity, n0 = v => Math.round(v).toLocaleString('fr-CA'), nd = innerWidth < 420 ? 1 : 2, nk = v => Math.abs(v) >= 1000 ? (v/1000).toLocaleString('fr-CA', { minimumFractionDigits:nd, maximumFractionDigits:nd })+'k' : n0(v);
   const cell = (v, bad) => `<span class="num${bad ? ' neg' : ''}" title="${money(v)}">${nk(v)}</span>`;
   const line = (lab, k, bad) => `<span class="lab">${lab}</span>${rows.map(r => cell(r[k], bad(r[k]))).join('')}`;
-  const head = `<span></span>${rows.map(r => { const x = parseD(r.date); return `<span class="dh${r.date===t ? ' now' : ''}">${r.date===t ? 'auj.' : DOW[x.getDay()]}<b>${x.getDate()}</b></span>`; }).join('')}`;
+  const evOn = d => (S.allPlanned||[]).filter(p => p.evt && p.date===d);
+  const head = `<span></span>${rows.map(r => { const x = parseD(r.date), ev = evOn(r.date); return `<span class="dh${r.date===t ? ' now' : ''}"${ev.length ? ` title="${esc(ev.map(p => p.desc).join(', '))}"` : ''}>${r.date===t ? 'auj.' : DOW[x.getDay()]}<b>${x.getDate()}${ev.length ? '<i class="evdot"></i>' : ''}</b></span>`; }).join('')}`;
+  const evList = rows.map(r => evOn(r.date).map(p => `<div class="small"><b>${r.date===t ? 'Auj.' : dday(r.date)}</b> · ◆ ${esc(p.desc)}${p.time ? ' ('+hh(p.time)+')' : ''}${p.amount ? ' · ~'+money0(p.amount) : ''}</div>`).join('')).join('');
   const ACCL = { desj:'Desjardins', wsc:'WS', capone:'Carte' };
   const moves = rows.map(r => { const it = (r.it||[]).filter(x => !x.spend && x.acc!=='capone' || (x.acc==='capone' && x.card)); if (!it.length) return '';
     const neg = r.D < -0.005 || r.W < -0.005;
@@ -642,7 +679,7 @@ function weekMoneyHtml(){
   let tip = ''; try { tip = overdraftAlerts().map(a => `<div class="small negtxt">${esc(a.label)} sous zéro ${a.now ? 'dès aujourd’hui' : 'le '+dday(a.date)} (plus bas ${money(a.low)})${a.from ? ` · un virement de ${money0(a.need)} de ${a.fromLabel} couvre la semaine` : ''}.</div>`).join(''); } catch(e){}
   return `<section class="card" aria-label="7 prochains jours"><div class="row between"><h2>7 prochains jours</h2><span class="small muted">prévu depuis tes soldes du ${dday(b.date)}</span></div>
     <div class="wkm">${head}${line('Desjardins', 'D', v => v < -0.005)}${line('WS', 'W', v => v < -0.005)}${line('Carte', 'C', v => v > lim)}</div>
-    ${tip}<details><summary class="small">Mouvements prévus (sans les dépenses du jour)</summary>${moves || '<div class="small muted">Aucun.</div>'}</details></section>`;
+    ${tip}${evList}<details><summary class="small">Mouvements prévus (sans les dépenses du jour)</summary>${moves || '<div class="small muted">Aucun.</div>'}</details></section>`;
 }
 const isStrength = w => ['A','B','C','libre'].includes(w.kind);
 const isCardio = w => w.kind==='cardio' || (w.exercises||[]).some(e => e.kind==='cardio' && (e.min||0) > 0);
@@ -738,6 +775,7 @@ function render(){
   else if (!S.cfg) html += '<div class="card muted">'+(sync.state==='sync'?'Chargement de ton Google Sheets…':'Aucune donnée reçue. Vérifie que le fichier a bien les onglets Réglages, Programme, etc.')+'</div>';
   else html += ({ jour:viewJour, carriere:viewCareer, entrainement:viewTrain, argent:viewMoney, corps:viewBody }[tab])();
   view.innerHTML = html;
+  if (S.cfg) syncReminders();
   if (S.cfg) ({ jour:afterJour, carriere:afterCareer, entrainement:afterTrain, argent:afterMoney, corps:afterBody }[tab] || (()=>{}))();
   if (S.cfg) maybeAutoResume();
 }
@@ -1360,7 +1398,8 @@ function viewJour(){
     sugFrom = prevSnap.date; for (let x = addDays(prevSnap.date,1); x <= d; x = addDays(x,1)) sugSpent += budgetFor(c, x); }
   const val = (id, def) => (jd.d===d && jd.v[id]!=null) ? jd.v[id] : def;
   const inp = (id, def, extra) => `<input id="${id}" data-j="1" data-orig="${esc(def)}" inputmode="decimal" value="${esc(val(id, def))}" ${extra||''}>`;
-  let h = `<header class="top"><div><div class="muted small">${(() => { const r = ratings(), m = matchOf(wkStart(d)); return `<a class="sub" href="#carriere">OVR ${Math.round(r.ovr)} · semaine ${m.score}</a>`; })()}</div><div class="row" style="gap:4px"><button class="ghost" data-act="dayPrev" aria-label="Jour précédent">‹</button><h1>${d===t?'Aujourd’hui':esc(dshort(d))}</h1><button class="ghost" data-act="dayNext" aria-label="Jour suivant" ${d>=t?'disabled':''}>›</button></div></div></header>`;
+  let h = `<header class="top"><div><div class="muted small">${(() => { const r = ratings(), m = matchOf(wkStart(d)); return `<a class="sub" href="#carriere">OVR ${Math.round(r.ovr)} · semaine ${m.score}</a>`; })()}</div><div class="row" style="gap:4px"><button class="ghost" data-act="dayPrev" style="min-width:40px" aria-label="Jour précédent">‹</button><h1>${d===t?'Aujourd’hui':esc(dshort(d))}</h1><button class="ghost" data-act="dayNext" style="min-width:40px" aria-label="Jour suivant" ${d>=t?'disabled':''}>›</button></div></div></header>`;
+  if (d===t) h += upcomingHtml(t);   // rappels : événements et montants prévus
   h += weekReviewHtml();   // le dimanche et le lundi
   // Entraînement
   const co = coach(d);
@@ -1550,6 +1589,7 @@ function weekCardHtml(){
   const W = weekPlan(); if (!W) return '';
   const rows = W.days.map(d => {
     const dt = parseD(d.date), wd = DOW[dt.getDay()], items = [];
+    (S.allPlanned||[]).filter(p => p.evt && p.date===d.date).forEach(p => items.push(`<div class="small"><b>◆ ${esc(p.desc)}</b>${p.time ? ' · '+hh(p.time) : ''}</div>`));
     d.done.forEach(x => items.push(`<span class="pill ok">✓ ${esc(x.txt)}</span>`));
     if (d.plan){
       if (d.plan.k==='gym' && d.today && d.plan.full) items.push(`<span class="pill plan">Prévu · ${esc(d.plan.txt)}</span>
@@ -1595,7 +1635,7 @@ function viewTrain(){
   const hn = Object.keys(holds).sort((a,b) => holds[b].last.date.localeCompare(holds[a].last.date));
   if (hn.length) h += `<section class="card"><h2>Tenues</h2><div class="muted small">Combien de temps tu tiens, par exercice et par bande. Touche une ligne pour sa courbe.</div>${hn.map(n => `<div class="histitem tap" data-act="exCurve" data-v="${esc(holds[n].name)}" data-band="${esc(holds[n].band)}" role="button" tabindex="0"><b>${esc(n)}</b><div class="small">Dernière : ${holds[n].last.t} s (${dday(holds[n].last.date)}) · meilleure : <b>${holds[n].best} s</b></div></div>`).join('')}</section>`;
   // 3. Programme
-  h += `<section class="card"><h2>Programme</h2>${P.rotation.map(k => { const s = P.sessions[k]; return `<details><summary>${k} — ${esc(s.name)}</summary><button class="ghost" data-act="editProg" data-v="${esc(k)}">Modifier la séance ${esc(k)}</button><div class="warmup"><b>Échauffement</b><ul>${s.warmup.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></div><table><tbody>${s.exercises.map(e => `<tr><td>${esc(e.name)}${(e.minPhase||1)>1?` <span class="pill na">dès phase ${e.minPhase}</span>`:''}<div class="muted small">${esc(e.note||'')}</div></td><td class="n">${esc(e.reps)}</td><td class="n">${e.load?e.load+' lb':''}</td></tr>`).join('')}</tbody></table></details>`; }).join('')}<div class="muted small">Ouvre une séance puis « Modifier » pour changer, ajouter, retirer ou réordonner ses exercices. Les charges et les bandes, elles, suivent tes performances toutes seules.</div></section>`;
+  h += `<section class="card"><h2>Programme</h2>${P.rotation.map(k => { const s = P.sessions[k]; return `<details><summary>${k} — ${esc(s.name)}</summary><button class="ghost" data-act="editProg" data-v="${esc(k)}">Modifier la séance ${esc(k)}</button><div class="warmup"><b>Échauffement</b><ul>${s.warmup.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></div><table class="ptab"><tbody>${s.exercises.map(e => `<tr><td>${esc(e.name)}${(e.minPhase||1)>1?` <span class="pill na">dès phase ${e.minPhase}</span>`:''}<div class="muted small">${esc(e.note||'')}</div></td><td class="n">${esc(e.reps)}</td><td class="n">${e.load?e.load+' lb':''}</td></tr>`).join('')}</tbody></table></details>`; }).join('')}<div class="muted small">Ouvre une séance puis « Modifier » pour changer, ajouter, retirer ou réordonner ses exercices. Les charges et les bandes, elles, suivent tes performances toutes seules.</div></section>`;
   // 4. Historique : les 3 dernières visibles, le reste replié
   const recent = S.workouts.filter(w => w.kind!=='repos').slice(-10).reverse();
   const item = w => { const f = feelOf(w), pn = painsOf(w); return `<div class="histitem"><div class="row between"><b>${esc(dshort(w.date))} · ${esc(w.kind==='cardio'?'Cardio':w.kind==='libre'?(w.title||'Libre'):w.kind+' — '+(w.title||''))}</b></div>${f||pn.length?`<div class="row">${f?`<span class="pill ${f==='Dur'?'miss':f==='Facile'?'ok':'na'}">${f}</span>`:''}${pn.map(p => `<span class="pill open">${esc(p)}</span>`).join('')}</div>`:''}<div class="muted small hsum">${esc(summarizeWorkout(w))}</div></div>`; };
@@ -1699,10 +1739,10 @@ function viewMoney(){
       ${gs && gs.ok===false && gs.need ? (gs.need.impossible ? ' Même sans aucune dépense, la date visée est hors d’atteinte : choisis une date plus loin.' : ' Pour y arriver : dépenses d’environ <b>'+money0(gs.need.weekly)+' par semaine</b>.') : ''}</div></div>
       ${gs && gs.ok!=null ? `<span class="pill ${gs.ok?'ok':'miss'}">${gs.ok?'En voie':'En retard'}</span>` : '<span></span>'}</div></section>`;
   // 2. Dépenses et revenus prévus (ponctuels)
-  const upcoming = (S.planned||[]).filter(p => p.date >= TODAY()), past = (S.planned||[]).filter(p => p.date < TODAY());
-  const pLine = p => `<div class="obj"><div class="ic ${p.kind==='rev'?'ok':'open'}">${p.kind==='rev'?'+':'−'}</div><div><b>${esc(p.desc || (p.kind==='rev'?'Revenu prévu':'Dépense prévue'))}</b><div class="muted small">${dlong(p.date)} · ${ACC[p.account]}</div></div><div class="row" style="gap:4px"><span class="num"><b>${p.kind==='rev'?'+':'−'}${money0(p.amount)}</b></span><button class="ghost" data-act="delPlanned" data-id="${esc(p._id)}" aria-label="Retirer">×</button></div></div>`;
-  h += `<section class="card" aria-label="Prévus"><div class="row between"><h2>2 · Dépenses et revenus prévus</h2><button class="ghost" data-act="addPlanned">+ Ajouter</button></div>
-    <div class="muted small">Ce qui arrivera une seule fois : un contrat attendu, un achat prévu, un billet d’avion. Compté dans la prévision à la date indiquée. Une dépense prévue qui arrive ne compte pas comme un dépassement de budget.</div>
+  const upcoming = (S.allPlanned||[]).filter(p => p.date >= TODAY()), past = (S.allPlanned||[]).filter(p => p.date < TODAY()).reverse();
+  const pLine = p => `<div class="obj"><div class="ic ${p.kind==='rev'?'ok':'open'}">${p.evt ? '◆' : p.kind==='rev'?'+':'−'}</div><div class="tap" data-act="editPlanned" data-id="${esc(p._id)}" role="button" tabindex="0"><b>${esc(p.desc || (p.kind==='rev'?'Revenu prévu':'Dépense prévue'))}</b><div class="muted small">${dlong(p.date)}${p.time ? ' · '+hh(p.time) : ''}${p.amount ? ' · '+ACC[p.account] : ' · pas de coût'}${remindOf(p)!=null ? ' · '+remindTxt(remindOf(p)) : ''}</div></div><div class="row" style="gap:4px"><span class="num"><b>${p.amount ? (p.kind==='rev'?'+':'−')+money0(p.amount) : ''}</b></span><button class="ghost" data-act="delPlanned" data-id="${esc(p._id)}" aria-label="Retirer">×</button></div></div>`;
+  h += `<section class="card" aria-label="Prévus"><div class="row between"><h2>2 · Événements et montants prévus</h2><button class="ghost" data-act="addPlanned">+ Ajouter</button></div>
+    <div class="muted small">Ce qui arrivera une seule fois : un souper, un voyage, un contrat attendu, un achat prévu. Le coût est compté dans la prévision à la date indiquée, et une dépense prévue qui arrive ne compte pas comme un dépassement de budget. Touche une ligne pour la modifier.</div>
     ${upcoming.length ? upcoming.map(pLine).join('') : '<div class="muted small">Rien de prévu pour l’instant.</div>'}
     ${past.length ? `<details><summary class="small">Passés (${past.length})</summary>${past.map(pLine).join('')}</details>` : ''}</section>`;
   // 5. Paiements récurrents
@@ -1982,8 +2022,10 @@ function openSheet(title, bodyHtml, onMount){
   scrim.addEventListener('pointerdown', e => { downOnScrim = e.target === scrim; });
   scrim.addEventListener('click', e => { if (e.target === scrim && downOnScrim) closeSheet(); downOnScrim = false; });
   if (onMount) onMount(root.querySelector('#sheetBody'));
-  const f = root.querySelector('input,select,button:not([data-close])'); if (f && f.tagName!=='BUTTON') f.focus({ preventScroll:true });
+  // Sur PC (souris), le curseur va dans le 1er champ. Sur le téléphone, non : le clavier cacherait la moitié de la fenêtre.
+  const f = root.querySelector('input,select,button:not([data-close])'); if (f && f.tagName!=='BUTTON' && matchMedia('(pointer:fine)').matches) f.focus({ preventScroll:true });
 }
+document.addEventListener('keydown', e => { if (e.key==='Escape' && document.querySelector('#sheetRoot .sheet') && !e.defaultPrevented){ e.preventDefault(); closeSheet(); } });
 function closeSheet(){ document.getElementById('sheetRoot').innerHTML = ''; scheduleRender(); }
 // Au démarrage : séance touchée il y a moins de 90 min → on la rouvre tout de suite.
 let autoResumed = false;
@@ -2546,18 +2588,83 @@ function openRec(id){
       const del = el.querySelector('#rDel'); if (del) del.onclick = () => confirmIn(del, 'Confirmer', () => { enqueue({ t:'delRec', id }); closeSheet(); });
     });
 }
-function openPlanned(){
-  const st = { kind:'dep', account:'desj' };
-  openSheet('Prévoir une dépense ou un revenu', `<div class="row"><button class="seg" data-p="kind" data-v="dep" aria-pressed="true">Dépense</button><button class="seg" data-p="kind" data-v="rev" aria-pressed="false">Revenu</button></div>
-    <label class="f" for="pDesc">Description<input id="pDesc" placeholder="ex. billet d’avion, contrat sonorisation"></label>
-    <div class="grid2"><label class="f" for="pAmt">Montant ($)<input id="pAmt" inputmode="decimal"></label><label class="f" for="pDate">Date prévue<input id="pDate" type="date" value="${addDays(TODAY(),7)}"></label></div>
-    <div class="small muted">Compte</div><div class="row">${Object.entries(ACC).map(([k,l]) => `<button class="seg" data-p="acc" data-v="${k}" aria-pressed="${k==='desj'}">${l}</button>`).join('')}</div>
-    <div class="muted small">Ça change seulement la prévision. Tes soldes réels ne bougent pas.</div>
-    <button class="primary" id="pSave">Ajouter au plan</button>`, el => {
-      el.onclick = e => { const b = e.target.closest('[data-p]'); if (b){ const k = b.dataset.p; if (k==='kind') st.kind = b.dataset.v; else st.account = b.dataset.v; el.querySelectorAll(`[data-p="${k}"]`).forEach(x => x.setAttribute('aria-pressed', x===b)); return; }
-        if (e.target.id==='pSave'){ const amt = num(el.querySelector('#pAmt').value), d = el.querySelector('#pDate').value; if (!amt || !d){ toast('Indique le montant et la date.'); return; }
-          sim = null; enqueue({ t:'income', id:uid('P'), date:d, type: st.kind==='rev' ? 'Prévu : revenu' : 'Prévu : dépense', amount:amt, account: ACCLABEL[st.account], note: el.querySelector('#pDesc').value.trim() }); closeSheet(); toast('Ajouté au plan.'); } };
-    });
+// Un événement (souper, voyage, rendez-vous), une dépense ou un revenu qui arrivera une seule fois.
+// Enregistré dans l'onglet Revenus (type « Prévu : événement / dépense / revenu ») ; heure et rappel dans la note.
+function openPlanned(id, kind){
+  const cur = id ? (S.allPlanned||[]).find(p => p._id===id) : null;
+  const st = cur ? { kind: cur.evt ? 'evt' : cur.kind, account: cur.account, remind: cur.remind!=null ? cur.remind : (cur.evt ? 0 : null) }
+                 : { kind: kind || 'dep', account:'desj', remind: kind==='evt' ? 1 : null };
+  const segs = (k, opts, v) => opts.map(([val, lab]) => `<button class="seg" data-p="${k}" data-v="${val}" aria-pressed="${String(val)===String(v)}">${lab}</button>`).join('');
+  const body = () => `<div class="row">${segs('kind', [['evt','Événement'],['dep','Dépense'],['rev','Revenu']], st.kind)}</div>
+    <label class="f" for="pDesc">${st.kind==='evt' ? 'Quoi' : 'Description'}<input id="pDesc" value="${esc(cur ? cur.desc : '')}" placeholder="${st.kind==='evt' ? 'ex. souper chez Lou, tournoi, rendez-vous' : 'ex. billet d’avion, contrat sonorisation'}"></label>
+    <div class="grid2"><label class="f" for="pDate">Date<input id="pDate" type="date" value="${cur ? cur.date : addDays(TODAY(), st.kind==='evt' ? 3 : 7)}"></label>
+      <label class="f" for="pTime">Heure <span class="muted">(facultatif)</span><input id="pTime" type="time" value="${cur && cur.time ? cur.time : ''}"></label></div>
+    <label class="f" for="pAmt">${st.kind==='evt' ? 'Combien ça devrait coûter ($) <span class="muted">(facultatif)</span>' : 'Montant ($)'}<input id="pAmt" inputmode="decimal" value="${cur && cur.amount ? String(cur.amount).replace('.',',') : ''}" placeholder="${st.kind==='evt' ? 'ex. 60' : ''}"></label>
+    <div class="small muted">Compte ${st.kind==='evt' ? 'qui paiera' : ''}</div><div class="row">${segs('acc', Object.entries(ACC), st.account)}</div>
+    <div class="small muted">Rappel</div><div class="row">${segs('remind', REMIND_OPTS.map(([v, l]) => [v==null ? 'none' : v, l]), st.remind==null ? 'none' : st.remind)}</div>
+    <div class="muted small">${st.kind==='evt' ? 'Le rappel apparaît en haut de Jour (et en notification si tu l’as activée). Le coût entre dans tes prévisions à cette date ; tes soldes réels ne bougent pas.' : 'Ça change seulement la prévision. Tes soldes réels ne bougent pas.'}</div>
+    <button class="primary" id="pSave">${cur ? 'Enregistrer les changements' : st.kind==='evt' ? 'Ajouter l’événement' : 'Ajouter au plan'}</button>
+    ${cur ? `<div class="row"><a class="ghost btnlink" id="pGcal" target="_blank" rel="noopener">Ajouter à Google Agenda</a><button class="ghost" id="pIcs">Fichier agenda (.ics)</button><button class="ghost" id="pDel">Supprimer</button></div>` : ''}`;
+  const keep = el => ({ desc: el.querySelector('#pDesc').value, date: el.querySelector('#pDate').value, time: el.querySelector('#pTime').value, amt: el.querySelector('#pAmt').value });
+  openSheet(cur ? 'Modifier' : 'Prévoir', body(), el => {
+    const fill = () => { if (cur){ const g = el.querySelector('#pGcal'); if (g) g.href = gcalUrl(cur); } }; fill();
+    el.onclick = e => { const b = e.target.closest('[data-p]');
+      if (b){ const k = b.dataset.p, v = b.dataset.v, kept = keep(el);
+        if (k==='kind'){ if (v==='evt' && st.kind!=='evt' && st.remind==null) st.remind = 1; if (v!=='evt' && st.kind==='evt' && !cur) st.remind = null; st.kind = v; }
+        else if (k==='acc') st.account = v; else st.remind = v==='none' ? null : +v;
+        el.innerHTML = body(); fill(); el.querySelector('#pDesc').value = kept.desc; el.querySelector('#pDate').value = kept.date; el.querySelector('#pTime').value = kept.time; el.querySelector('#pAmt').value = kept.amt; return; }
+      if (e.target.id==='pIcs' && cur){ downloadIcs(cur); return; }
+      if (e.target.id==='pDel' && cur){ confirmIn(e.target, 'Sûr ?', () => { sim = null; enqueue({ t:'delIncome', id:cur._id }); closeSheet(); toast('Retiré.'); }); return; }
+      if (e.target.id==='pSave'){ const k = keep(el), amt = num(k.amt);
+        if (!k.date){ toast('Choisis une date.'); return; }
+        if (st.kind==='evt' && !k.desc.trim()){ toast('Donne un nom à l’événement.'); return; }
+        if (st.kind!=='evt' && !amt){ toast('Indique le montant.'); return; }
+        sim = null;
+        if (cur) enqueue({ t:'delIncome', id:cur._id });
+        enqueue({ t:'income', id:uid('P'), date:k.date, type: st.kind==='evt' ? 'Prévu : événement' : st.kind==='rev' ? 'Prévu : revenu' : 'Prévu : dépense', amount: amt || 0, account: ACCLABEL[st.account], note: planNote(k.desc, k.time, st.remind) });
+        closeSheet(); toast(cur ? 'Modifié.' : st.kind==='evt' ? 'Événement ajouté'+(st.remind!=null ? ' : '+remindTxt(st.remind)+'.' : '.') : 'Ajouté au plan.'); } };
+  });
+}
+// ---- Agenda : lien Google Agenda et fichier .ics (rappels fiables du téléphone ou de Windows)
+const icsDate = (d, t) => d.replace(/-/g,'') + (t ? 'T'+t.replace(':','')+'00' : '');
+function evtEnd(p){ if (!p.time) return icsDate(addDays(p.date, 1)); const [h, m] = p.time.split(':').map(Number), e = Math.min(23*60+59, h*60+m+120); return icsDate(p.date, String(Math.floor(e/60)).padStart(2,'0')+':'+String(e%60).padStart(2,'0')); }
+const evtDetails = p => [p.amount ? (p.kind==='rev' ? 'Revenu prévu : ' : 'Coût prévu : ')+money0(p.amount)+' ('+ACC[p.account]+')' : '', 'Ajouté depuis Woarg'].filter(Boolean).join('\n');
+function gcalUrl(p){ return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent(p.desc || 'Événement')+'&dates='+icsDate(p.date, p.time)+'/'+evtEnd(p)+(p.time ? '&ctz=America/Toronto' : '')+'&details='+encodeURIComponent(evtDetails(p)); }
+function downloadIcs(p){
+  const r = remindOf(p), esc2 = x => String(x).replace(/([,;\\])/g,'\\$1').replace(/\n/g,'\\n');
+  const L = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Woarg//FR','BEGIN:VEVENT','UID:'+p._id+'@woarg','DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z',
+    p.time ? 'DTSTART;TZID=America/Toronto:'+icsDate(p.date, p.time) : 'DTSTART;VALUE=DATE:'+icsDate(p.date), p.time ? 'DTEND;TZID=America/Toronto:'+evtEnd(p) : 'DTEND;VALUE=DATE:'+evtEnd(p),
+    'SUMMARY:'+esc2(p.desc || 'Événement'), 'DESCRIPTION:'+esc2(evtDetails(p))];
+  if (r!=null) L.push('BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+esc2(p.desc || 'Rappel'), 'TRIGGER:'+(p.time ? (r ? '-P'+r+'D' : '-PT2H') : (r ? '-P'+r+'DT-9H' : 'PT9H')), 'END:VALARM');
+  L.push('END:VEVENT','END:VCALENDAR');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([L.join('\r\n')], { type:'text/calendar' })); a.download = (p.desc || 'evenement').replace(/[^\w\- ]+/g,'').trim().slice(0,40) + '.ics'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+// ---- Notifications : le service worker vérifie les rappels environ 1 fois par jour (Android, Chrome installé).
+// L'app lui laisse la liste dans le cache. Un rappel vu dans l'app ne revient pas en notification le même jour.
+const notifState = () => { try { return 'Notification' in window && navigator.serviceWorker ? Notification.permission : 'none'; } catch(e){ return 'none'; } };
+let lastRemJson = '';
+async function syncReminders(){
+  try { if (!('caches' in window)) return;
+    const list = (S.allPlanned||[]).filter(p => remindOf(p)!=null && p.date >= addDays(TODAY(), -1)).map(p => ({ id:p._id, desc:p.desc, date:p.date, time:p.time, remind:remindOf(p), amount:p.amount, kind:p.kind, evt:p.evt }));
+    const js = JSON.stringify(list); if (js===lastRemJson) return; lastRemJson = js;
+    const c = await caches.open('woarg-data'); await c.put('./rappels.json', new Response(js, { headers:{ 'Content-Type':'application/json' } }));
+  } catch(e){}
+}
+async function markSeen(due, t){
+  if (!due.length || document.hidden) return;
+  try { if (!('caches' in window)) return; const c = await caches.open('woarg-data'), r = await c.match('./vus.json'), seen = r ? await r.json() : {};
+    let ch = false; due.forEach(p => { const k = p._id+'|'+t; if (!seen[k]){ seen[k] = 1; ch = true; } });
+    if (ch){ Object.keys(seen).forEach(k => { if (k.split('|')[1] < addDays(t, -14)) delete seen[k]; }); await c.put('./vus.json', new Response(JSON.stringify(seen))); }
+  } catch(e){}
+}
+async function enableNotifs(){
+  try { const p = await Notification.requestPermission(); if (p!=='granted'){ toast('Notifications refusées. Tu peux les permettre dans les réglages du navigateur.'); scheduleRender(); return; }
+    const reg = await navigator.serviceWorker.ready; let periodic = false;
+    if ('periodicSync' in reg){ try { const st = await navigator.permissions.query({ name:'periodic-background-sync' }); if (st.state==='granted'){ await reg.periodicSync.register('woarg-rappels', { minInterval: 6*3600*1000 }); periodic = true; } } catch(e){} }
+    await syncReminders();
+    reg.showNotification('Woarg', { body: periodic ? 'C’est activé. Je vérifie tes rappels quelques fois par jour.' : 'C’est activé. Pour des rappels qui arrivent même app fermée, installe l’app sur l’écran d’accueil ou ajoute l’événement à ton agenda.', icon:'icon-192.png', tag:'woarg-test' });
+    toast(periodic ? 'Notifications activées.' : 'Notifications activées (vérifiées quand l’app s’ouvre).'); scheduleRender();
+  } catch(e){ toast('Impossible d’activer les notifications ici.'); }
 }
 function openGoals(){
   const c = cfg(); const st = { strategy: c.capone.strategy };
@@ -2661,6 +2768,9 @@ document.getElementById('view').addEventListener('click', e => {
   else if (a==='simStrat'){ sim.strategy = b.dataset.v; render(); }
   else if (a==='goals') openGoals();
   else if (a==='addPlanned') openPlanned();
+  else if (a==='addEvent') openPlanned(null, 'evt');
+  else if (a==='editPlanned') openPlanned(b.dataset.id);
+  else if (a==='notifOn') enableNotifs();
   else if (a==='delPlanned') confirmIn(b, 'Retirer ?', () => { sim = null; enqueue({ t:'delIncome', id:b.dataset.id }); });
   else if (a==='simReset'){ sim = null; render(); }
   else if (a==='simSave'){ const v = { BudgetAutre:sim.budget.other, BudgetMer:sim.budget.wed, BudgetSam:sim.budget.sat, Strategie: sim.strategy==='fixed' ? 'Montant fixe' : 'Tout le surplus', MontantFixe:sim.fixed }; sim = null; enqueue({ t:'settings', values:v }); toast('Nouveaux objectifs adoptés.'); }
@@ -2669,7 +2779,7 @@ document.getElementById('view').addEventListener('click', e => {
   else if (a==='delWorkout') confirmIn(b, 'Confirmer', () => enqueue({ t:'delWorkout', id:b.dataset.id }));
   else if (a==='delBody') confirmIn(b, 'Sûr ?', () => enqueue({ t:'delBody', date:b.dataset.id }));
 });
-document.getElementById('view').addEventListener('keydown', e => { if ((e.key==='Enter'||e.key===' ') && e.target.matches('.recline')){ e.preventDefault(); e.target.click(); } });
+document.getElementById('view').addEventListener('keydown', e => { if ((e.key==='Enter'||e.key===' ') && e.target.matches('.recline, .tap[data-act]')){ e.preventDefault(); e.target.click(); } });
 
 // ===== Démarrage =====
 rebuild(); render();
