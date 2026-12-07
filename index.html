@@ -258,7 +258,13 @@ a.btnlink{display:inline-flex;align-items:center;font:600 15px var(--body);color
 .cal2 .cw{font-size:11px;color:var(--muted);white-space:nowrap}
 .cal2 .cd{position:relative;aspect-ratio:1;border-radius:5px;background:var(--line);display:grid;place-items:center;min-width:0}
 .cal2 .cd i{position:absolute;top:2px;left:4px;font:600 9px var(--body);font-style:normal;opacity:.75}
-.cal2 .cd b{font:700 14px var(--display);color:#fff}
+.cal2 .cd b{font:700 12px var(--body);font-variant-numeric:tabular-nums;color:#fff;margin-top:6px;letter-spacing:-.02em}
+.cal2 .cal-none b,.cal2 .cal-fut b{color:var(--ink)}
+.cal2 .cal-none b.neg{color:var(--bad)}
+.cal2 .cal-rep.hasxp{opacity:1}
+.cal2 .cal-none.hasxp{opacity:1}
+.cal2 .cw b{font:700 11px var(--body);color:var(--ink)}
+.cal2 .cw b.neg{color:var(--bad)}
 .cal2 .cal-gym i,.cal2 .cal-club i,.cal2 .cal-car i{color:#fff;opacity:.85}
 .cal2 .cal-none{opacity:.55}
 .cal2 .cal-fut{background:transparent!important;box-shadow:inset 0 0 0 1px var(--line)}
@@ -1012,18 +1018,19 @@ function ratings(){
   const lossOf = (c, xp) => { const n = noteOf(c, xp); return n <= FLOOR ? xp : Math.max(0, xp - xpFor(c, Math.max(FLOOR, n - NOTE_DECAY))); };
   const st = {}; CATS.forEach(c => st[c.k] = { xp:0, last:null });
   const out = {}; CATS.forEach(c => out[c.k] = { now:FLOOR, week:FLOOR, idle:FLOOR, hist:[], xp:0, from:0, to:0, last:null });
-  const end = addDays(t, 7);
+  const end = addDays(t, 7), dayXp = {};   // XP nette de chaque jour, toutes catégories : gains − pertes (inactivité)
   for (let d = start; d <= end; d = addDays(d, 1)){
-    CATS.forEach(c => { const s = st[c.k], x = d <= t ? ((byDay[d]||{})[c.k]||0) : 0;
+    CATS.forEach(c => { const s = st[c.k], x = d <= t ? ((byDay[d]||{})[c.k]||0) : 0, before = s.xp;
       if (x > 0) s.last = d;
       if (c.rec!=null && s.last && diffDays(s.last, d) > c.rec) s.xp = Math.max(0, s.xp - lossOf(c, s.xp));
       s.xp = Math.max(0, s.xp + x);
+      if (d <= t) dayXp[d] = (dayXp[d]||0) + (s.xp - before);
       const v = noteOf(c, s.xp); if (d===addDays(t,-7)) out[c.k].week = v; if (d===end) out[c.k].idle = v;
       if (d===t){ const o = out[c.k], n = Math.floor(v); o.now = v; o.xp = s.xp; o.last = s.last; o.loss = lossOf(c, s.xp); o.from = xpFor(c, n); o.to = n >= 99 ? o.from : xpFor(c, n+1); }
       if (d <= t && d >= addDays(t,-83)) out[c.k].hist.push(v); });
   }
   const ovr = k => CATS.reduce((a,c) => a + c.w*out[c.k][k], 0);
-  const r = { cats: out, ovr: ovr('now'), ovrWeek: ovr('week'), ovrIdle: ovr('idle'), ovrHist: out.poi.hist.map((_,i) => CATS.reduce((a,c) => a + c.w*(out[c.k].hist[i]||FLOOR), 0)) };
+  const r = { dayXp, cats: out, ovr: ovr('now'), ovrWeek: ovr('week'), ovrIdle: ovr('idle'), ovrHist: out.poi.hist.map((_,i) => CATS.reduce((a,c) => a + c.w*(out[c.k].hist[i]||FLOOR), 0)) };
   // Composition : pas d'XP. La note vient de ton corps : progrès vers le poids visé + tendance des 2 dernières semaines.
   const corAt = d => compositionAt(d);
   const ch = out.cor.hist.map((_,i) => corAt(addDays(t, -(out.cor.hist.length-1-i))));
@@ -1214,15 +1221,20 @@ function viewCareer(){
 }
 function calendarHtml(){
   // Une ligne par semaine (lundi → dimanche), le numéro du jour dans chaque case, la couleur dit ce que tu as fait.
-  const t = TODAY(), s0 = addDays(wkStart(t), -7*7), rows = [];
-  for (let w = 0; w < 8; w++){ const ws = addDays(s0, 7*w), cells = [];
+  // Le chiffre : l'XP globale gagnée (ou perdue par inactivité) ce jour-là, toutes catégories.
+  const t = TODAY(), s0 = addDays(wkStart(t), -7*7), rows = [], DX = ratings().dayXp || {};
+  const sx = v => (v > 0 ? '+' : '−') + Math.abs(v);
+  for (let w = 0; w < 8; w++){ const ws = addDays(s0, 7*w), cells = []; let wsum = 0, wany = false;
     for (let i = 0; i < 7; i++){ const d = addDays(ws, i), wk = S.workouts.filter(x => x.date===d);
       const k = d > t ? 'fut' : isClubDay(d) ? 'club' : wk.some(isStrength) ? 'gym' : wk.some(x => cardioMin(x) > 0) ? 'car' : wk.some(x => x.kind==='repos') ? 'rep' : 'none';
-      const g = wk.find(isStrength), lab = k==='gym' ? (g.kind==='libre' ? 'L' : g.kind) : '';
-      cells.push(`<span class="cd cal-${k}${d===t ? ' now' : ''}" title="${dshort(d)}"><i>${parseD(d).getDate()}</i>${lab ? `<b>${lab}</b>` : ''}</span>`); }
-    rows.push(`<span class="cw">${dday(ws)}</span>${cells.join('')}`); }
+      const g = wk.find(isStrength), sess = k==='gym' ? (g.kind==='libre' ? 'séance libre' : 'séance '+g.kind) : '', xv = d <= t && DX[d]!=null ? Math.round(DX[d]) : 0;
+      if (d <= t && DX[d]!=null){ wsum += DX[d]; wany = true; }
+      cells.push(`<span class="cd cal-${k}${d===t ? ' now' : ''}${xv ? ' hasxp' : ''}" title="${dshort(d)}${sess ? ' · '+sess : ''}${xv ? ' · '+sx(xv)+' XP' : ''}"><i>${parseD(d).getDate()}</i>${xv ? `<b class="${xv < 0 ? 'neg' : ''}">${sx(xv)}</b>` : ''}</span>`); }
+    const wr = Math.round(wsum);
+    rows.push(`<span class="cw">${dday(ws)}${wany && wr ? `<br><b class="${wr < 0 ? 'neg' : ''}">${sx(wr)}</b>` : ''}</span>${cells.join('')}`); }
   return `<div class="cal2" role="table" aria-label="Calendrier des 8 dernières semaines"><span></span>${['L','M','M','J','V','S','D'].map(x => `<span class="ch">${x}</span>`).join('')}${rows.join('')}</div>
-    <div class="row small muted" style="gap:12px;margin-top:6px"><span><i class="lg cal-gym"></i>Force (lettre = séance)</span><span><i class="lg cal-club"></i>Club</span><span><i class="lg cal-car"></i>Cardio</span><span><i class="lg cal-rep"></i>Repos</span></div>`;
+    <div class="row small muted" style="gap:12px;margin-top:6px"><span><i class="lg cal-gym"></i>Force</span><span><i class="lg cal-club"></i>Club</span><span><i class="lg cal-car"></i>Cardio</span><span><i class="lg cal-rep"></i>Repos</span></div>
+    <div class="small muted">Le chiffre : l’XP gagnée ce jour-là, moins celle perdue par inactivité (toutes catégories). Sous chaque semaine : son total.</div>`;
 }
 // Échelle d'une catégorie : l'XP totale qu'il faut pour chaque note, et où tu en es.
 function openLadder(k){
