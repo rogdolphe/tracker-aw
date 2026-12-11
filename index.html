@@ -1877,6 +1877,7 @@ let anaTab = ['argent','physique'].includes(lsGet('cap3-ana')) ? lsGet('cap3-ana
 let anaTraj = ['net','carte','zero','ecart'].includes(lsGet('cap3-traj')) ? lsGet('cap3-traj') : 'net', trajCache = null;
 let anaZoom = ['tout','6m','1a','3m','1m'].includes(lsGet('cap3-zoom')) ? lsGet('cap3-zoom') : 'tout', anaShift = 0;
 const ZW = { '1m':30, '3m':91, '6m':182, '1a':365 };
+let anaY = 1, anaYS = 0;   // zoom sur l'axe des montants (facteur) et décalage vers le haut ou le bas
 // Période visible, en mots (« 7 oct. – 6 janv. »), pour la barre sous les boutons.
 function zoomLabel(){ const W = ZW[anaZoom]; if (!W) return ''; const t = TODAY(), sh = Math.round(anaShift * W / 2), past = anaTraj==='zero';
   const a = past ? addDays(t, -W + sh) : addDays(t, -Math.round(W*2/3) + sh), b = past ? addDays(t, sh) : addDays(t, Math.round(W/3) + sh), f = d => parseD(d).toLocaleDateString('fr-CA', { day:'numeric', month:'short' });
@@ -2053,6 +2054,7 @@ function trajHtml(){
   return `<section class="card" aria-label="Trajectoire"><div class="row between"><h2>Ta trajectoire</h2><span class="small muted">depuis le ${dday(first.date)}</span></div>
     <div class="row" role="tablist">${tabs.map(([k, l]) => `<button class="seg" role="tab" data-act="traj" data-v="${k}" aria-pressed="${anaTraj===k}">${l}</button>`).join('')}</div>
     ${anaTraj!=='ecart' ? `<div class="row zoombar" style="gap:4px;align-items:center">${[['1m','1M'],['3m','3M'],['6m','6M'],['1a','1A'],['tout','Tout']].map(([k, l]) => `<button class="seg" data-act="zoom" data-v="${k}" aria-pressed="${anaZoom===k}" aria-label="${{ '1m':'1 mois', '3m':'3 mois', '6m':'6 mois', '1a':'1 an', tout:'Tout' }[k]}">${l}</button>`).join('')}<button class="ghost" data-act="zoomReset" hidden>↺</button></div>
+      ${['net','carte'].includes(anaTraj) ? `<div class="row zoombar" style="gap:4px;align-items:center"><span class="small muted">Montants :</span><button class="ghost" data-act="yz" data-v="out" aria-label="Montants : voir plus large" style="min-width:40px;font-size:18px">−</button><button class="ghost" data-act="yz" data-v="in" aria-label="Montants : agrandir" style="min-width:40px;font-size:18px">+</button>${anaY > 1 ? `<button class="ghost" data-act="yz" data-v="up" aria-label="Montants plus hauts" style="min-width:40px">▲</button><button class="ghost" data-act="yz" data-v="down" aria-label="Montants plus bas" style="min-width:40px">▼</button>` : ''}${anaY!==1 || anaYS ? '<button class="ghost small" data-act="yz" data-v="auto">Auto</button>' : ''}</div>` : ''}
       ${anaZoom!=='tout' ? `<div class="row between zoombar" style="align-items:center;flex-wrap:nowrap"><button class="ghost" data-act="zoomShift" data-v="-1" aria-label="Plus tôt" style="min-width:44px;font-size:20px">‹</button><span class="small muted">${zoomLabel()}${anaShift ? ` · <button class="ghost small" data-act="zoomShift" data-v="0" style="padding:2px 6px">Auj.</button>` : ''}</span><button class="ghost" data-act="zoomShift" data-v="1" aria-label="Plus tard" style="min-width:44px;font-size:20px">›</button></div>` : ''}` : ''}
     ${box}${anaTraj!=='ecart' && FINE() ? '<div class="small muted">Glisse la souris sur le graphique pour zoomer sur une zone, double-clic pour revenir.</div>' : ''}<div class="small">${txt}</div></section>`;
 }
@@ -2072,7 +2074,12 @@ function afterTraj(){
   const zoomOpt = () => ({ zoom:{ drag:{ enabled: FINE(), backgroundColor:'rgba(116,36,95,.12)', borderColor:css('--accent'), borderWidth:1 }, wheel:{ enabled:false }, pinch:{ enabled:false }, mode:'xy',
       onZoomComplete: () => { const r = document.querySelector('[data-act="zoomReset"]'); if (r) r.hidden = false; } } });
   const hook = id => { const c = charts[charts.length-1]; el(id).ondblclick = () => { if (c.resetZoom) c.resetZoom(); const r = document.querySelector('[data-act="zoomReset"]'); if (r) r.hidden = true; }; };
-  const mk = (id, datasets, yExtra) => { if (!el(id)) return; const w = win(false), fy = fitY(datasets, w, yExtra && yExtra.min===0);
+  // Zoom des montants : on part de ce qui est visible, puis on agrandit (facteur) et on monte ou descend d'un quart d'écran à la fois.
+  const yZoom = (datasets, w, floor0) => { if (anaY===1 && !anaYS) return w ? fitY(datasets, w, floor0) : {};
+    const b = fitY(datasets, w || [-1e9, 1e9], floor0); if (b.min==null) return {}; const span = (b.max - b.min) / anaY, mid = (b.min + b.max) / 2 + anaYS * span / 2;
+    return { min: mid - span/2, max: mid + span/2 }; };
+  const mk = (id, datasets, yExtra) => { if (!el(id)) return; const w = win(false), fy = yZoom(datasets, w, yExtra && yExtra.min===0);
+    if (fy.min!=null && yExtra && yExtra.min===0 && (anaY!==1 || anaYS)) yExtra = Object.assign({}, yExtra, { min: undefined });
     charts.push(new Chart(el(id), { type:'line', data:{ datasets }, options:{ responsive:true, maintainAspectRatio:false, animation:false, interaction:{ mode:'nearest', intersect:false },
       scales:{ x: w ? Object.assign({}, axX, { min:w[0], max:w[1] }) : axX, y:Object.assign(axY(yExtra), fy) }, plugins:{ legend:leg, tooltip:tip, zoom:zoomOpt() } } })); hook(id); };
   const realSet = (k, lab) => ({ label:lab, data: D.real.map(r => ({ x:dayNum(r.date), y: r[k] })), borderColor:css('--ink'), backgroundColor:css('--ink'), borderWidth:2, pointRadius:3.5, pointHoverRadius:6, tension:0 });
@@ -2908,8 +2915,10 @@ document.getElementById('view').addEventListener('click', e => {
   else if (a==='ladder') openLadder(b.dataset.k);
   else if (a==='resumeDraft') resumeDraft();
   else if (a==='ana'){ anaTab = b.dataset.v; lsSet('cap3-ana', anaTab); render(); }
-  else if (a==='traj'){ anaTraj = b.dataset.v; anaShift = 0; lsSet('cap3-traj', anaTraj); render(); }
+  else if (a==='traj'){ anaTraj = b.dataset.v; anaShift = 0; anaY = 1; anaYS = 0; lsSet('cap3-traj', anaTraj); render(); }
   else if (a==='zoom'){ anaZoom = b.dataset.v; anaShift = 0; lsSet('cap3-zoom', anaZoom); render(); }
+  else if (a==='yz'){ const v = b.dataset.v; if (v==='in') anaY = Math.min(12, anaY * 1.6); else if (v==='out'){ anaY = Math.max(1, anaY / 1.6); if (anaY < 1.05){ anaY = 1; anaYS = 0; } }
+    else if (v==='up') anaYS += 1; else if (v==='down') anaYS -= 1; else { anaY = 1; anaYS = 0; } render(); }
   else if (a==='zoomShift'){ const v = +b.dataset.v; anaShift = v===0 ? 0 : Math.max(-24, Math.min(6, anaShift + v)); render(); }
   else if (a==='zoomReset'){ charts.forEach(c => c.resetZoom && c.resetZoom()); b.hidden = true; }
   else if (a==='exCurve') openExCurve(b.dataset.v, b.dataset.band || '');
