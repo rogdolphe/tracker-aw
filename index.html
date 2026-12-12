@@ -276,6 +276,13 @@ a.btnlink{display:inline-flex;align-items:center;font:600 15px var(--body);color
 .trajsum{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:2px 0 6px}
 .trajsum>div{display:grid;gap:1px;background:var(--bg);border-radius:12px;padding:8px 10px;min-width:0}
 .trajsum b{font:700 20px var(--display);letter-spacing:.01em}
+.ovrstrip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:8px 0 4px}
+.ovrstrip span{display:grid;justify-items:center;gap:0;background:var(--bg);border-radius:10px;padding:5px 2px;min-width:0}
+.ovrstrip span.now{background:var(--accent-soft);outline:1.5px solid var(--accent)}
+.ovrstrip i{font-style:normal;font-size:11px;color:var(--muted)}
+.ovrstrip b{font:700 18px var(--display);line-height:1.1}
+.ovrstrip em{font-style:normal;font-size:11px;font-weight:700}
+.ovrstrip .up{color:var(--good)} .ovrstrip .down{color:var(--bad)}
 </style>
 </head>
 <body>
@@ -1193,6 +1200,15 @@ function recState(c, x){
   const left = c.rec - diffDays(x.last, TODAY());
   return left >= 0 ? ` · stable ${left ? left+' j' : 'auj.'}` : ` · <span style="color:var(--bad)">−${fnum(x.loss || 0, (x.loss||0) < 10 ? 1 : 0)} XP/j</span>`;
 }
+// Comparer les notes à hier, avant-hier ou il y a 7 jours (choix gardé)
+let carCmp = [1, 2, 7].includes(+lsGet('cap3-cmp')) ? +lsGet('cap3-cmp') : 1;
+const ago = (arr, n) => arr && arr.length ? arr[Math.max(0, arr.length - 1 - n)] : null;
+const CMP_TXT = { 1:'Depuis hier', 2:'Depuis avant-hier', 7:'En 7 jours' };
+// Les 7 derniers jours de l'OVR, un chiffre par jour, avec l'écart avec la veille
+function ovrStripHtml(R){ const h = R.ovrHist || [], t = TODAY(); if (h.length < 2) return '';
+  const cells = []; for (let n = 6; n >= 0; n--){ const v = ago(h, n), pv = ago(h, n + 1), d = parseD(addDays(t, -n)), dv = Math.round(v) - Math.round(pv);
+    cells.push(`<span class="${n===0 ? 'now' : ''}" title="${dshort(addDays(t, -n))} : OVR ${Math.round(v)}"><i>${n===0 ? 'auj.' : n===1 ? 'hier' : DOW[d.getDay()]}</i><b>${Math.round(v)}</b><em class="${dv > 0 ? 'up' : dv < 0 ? 'down' : 'muted'}">${dv > 0 ? '+'+dv : dv < 0 ? dv : '='}</em></span>`); }
+  return `<div class="ovrstrip" aria-label="OVR des 7 derniers jours">${cells.join('')}</div>`; }
 function viewCareer(){
   const t = TODAY(), ev = xpEvents(), total = ev.reduce((a,e) => a + Math.max(0, e.xp), 0), lv = levelOf(total), R = ratings();
   const wkXp = ev.filter(e => e.date >= wkStart(t)).reduce((a,e) => a + Math.max(0, e.xp), 0);
@@ -1203,9 +1219,11 @@ function viewCareer(){
   let h = `<header class="top"><div><div class="muted small">Montreal Titan Arms · fiche ${rec.V}-${rec.D}-${rec.N}${streak>1?' · '+streak+' victoires de suite':''}</div><h1>Carrière</h1></div><span class="lvl" aria-label="Niveau ${lv.L}">Niv. ${lv.L}</span></header>`;
   // Carte de joueur
   h += `<section class="card player" aria-label="Carte de joueur">
-    <div class="pc-top"><div class="ovr"><b>${Math.round(R.ovr)}</b><span>OVR</span></div><div><h2>Gred</h2><div class="small muted">Tir au poignet · ${thisLvl ? 'à la hauteur de '+esc(thisLvl.name) : 'Montreal Titan Arms'}</div><div class="small">Cette semaine ${delta(R.ovr, R.ovrWeek)} · ${fnum(total,0)} XP de carrière (+${fnum(wkXp,0)})</div></div></div>
-    ${GROUPS.map(g => { const gr = R.groups[g.k], cs = CATS.filter(c => c.g===g.k); return `<div class="grp"><div class="row between"><b class="small">${g.label}</b><span class="small num"><b>${Math.round(gr.now)}</b> ${delta(gr.now, gr.week)}</span></div>
-      <div class="attrs">${cs.map(c => { const x = R.cats[c.k]; return `<div class="attr" title="${esc(c.label)} : touche pour voir l’échelle" data-act="ladder" data-k="${c.k}" role="button" tabindex="0" style="cursor:pointer"><span class="ab">${c.ab}</span><b class="num">${Math.floor(x.now)}</b><span class="small">${delta(Math.floor(x.now), Math.floor(x.week))}</span><div class="bar" title="${x.to==null ? '' : x.to > x.from ? Math.round(x.xp - x.from)+' / '+Math.round(x.to - x.from)+' XP vers '+(Math.floor(x.now)+1) : 'note maximale'}"><i style="width:${x.to==null ? Math.round((x.now-FLOOR)/(99-FLOOR)*100) : x.to > x.from ? Math.round(Math.max(0, Math.min(1, (x.xp - x.from)/(x.to - x.from)))*100) : 100}%;background:var(${g.col})"></i></div><span class="small muted">${esc(SHORT[c.k])}${x.to!=null && x.to - x.from >= 1 ? '<br>'+Math.round(x.xp - x.from)+'/'+Math.round(x.to - x.from)+' XP' : ''}${recState(c, x)}</span></div>`; }).join('')}</div></div>`; }).join('')}
+    <div class="pc-top"><div class="ovr"><b>${Math.round(R.ovr)}</b><span>OVR</span></div><div><h2>Gred</h2><div class="small muted">Tir au poignet · ${thisLvl ? 'à la hauteur de '+esc(thisLvl.name) : 'Montreal Titan Arms'}</div><div class="small">${CMP_TXT[carCmp]} ${delta(R.ovr, ago(R.ovrHist, carCmp))} · ${fnum(total,0)} XP de carrière (+${fnum(wkXp,0)} cette semaine)</div></div></div>
+    ${ovrStripHtml(R)}
+    <div class="row" style="gap:4px;align-items:center"><span class="small muted">Écarts depuis :</span>${[[1,'hier'],[2,'2 jours'],[7,'7 jours']].map(([n, l]) => `<button class="seg" data-act="carCmp" data-v="${n}" aria-pressed="${carCmp===n}" style="padding:6px 10px">${l}</button>`).join('')}</div>
+    ${GROUPS.map(g => { const gr = R.groups[g.k], cs = CATS.filter(c => c.g===g.k); return `<div class="grp"><div class="row between"><b class="small">${g.label}</b><span class="small num"><b>${Math.round(gr.now)}</b> ${delta(gr.now, ago(gr.hist, carCmp))}</span></div>
+      <div class="attrs">${cs.map(c => { const x = R.cats[c.k]; return `<div class="attr" title="${esc(c.label)} : touche pour voir l’échelle" data-act="ladder" data-k="${c.k}" role="button" tabindex="0" style="cursor:pointer"><span class="ab">${c.ab}</span><b class="num">${Math.floor(x.now)}</b><span class="small">${delta(Math.floor(x.now), Math.floor(ago(x.hist, carCmp) ?? x.week))}</span><div class="bar" title="${x.to==null ? '' : x.to > x.from ? Math.round(x.xp - x.from)+' / '+Math.round(x.to - x.from)+' XP vers '+(Math.floor(x.now)+1) : 'note maximale'}"><i style="width:${x.to==null ? Math.round((x.now-FLOOR)/(99-FLOOR)*100) : x.to > x.from ? Math.round(Math.max(0, Math.min(1, (x.xp - x.from)/(x.to - x.from)))*100) : 100}%;background:var(${g.col})"></i></div><span class="small muted">${esc(SHORT[c.k])}${x.to!=null && x.to - x.from >= 1 ? '<br>'+Math.round(x.xp - x.from)+'/'+Math.round(x.to - x.from)+' XP' : ''}${recState(c, x)}</span></div>`; }).join('')}</div></div>`; }).join('')}
     <div class="small muted">Sans activité d’ici une semaine : OVR ${Math.round(R.ovr)} → ${Math.round(R.ovrIdle)}${(() => { const worst = CATS.map(c => ({ c, d: R.cats[c.k].now - R.cats[c.k].idle })).sort((a,b) => b.d-a.d)[0]; return worst && worst.d >= 0.5 ? ` (surtout ${worst.c.label.toLowerCase()} : −${Math.round(worst.d)})` : ''; })()}.</div>
     <div class="bar big" title="Vers le niveau ${lv.L+1}"><i style="width:${Math.round(lv.into/lv.need*100)}%"></i></div><div class="small muted">Niveau de carrière ${lv.L} · ${fnum(lv.need-lv.into,0)} XP avant le niveau ${lv.L+1}. L’XP ne se perd pas ; les notes, oui.</div>
     <details><summary class="small">Comment ça marche</summary><div class="small muted" style="margin-top:6px">Touche une note pour voir son échelle (l’XP totale qu’il faut pour chaque note et où tu en es). Les notes vont de 40 à 99 et se gagnent comme des niveaux : l’XP de chaque catégorie s’accumule et la barre montre ton avance vers la note suivante (chaque note coûte un peu plus que la précédente). Chaque série donne de l’XP aux muscles que l’exercice travaille (ex. Hammer curl : 70 % bras, 30 % poignet), selon l’intensité de l’effort comparée à ton meilleur des 6 dernières semaines sur cet exercice, dans la même zone de répétitions (1-5, 6-12, 13 et plus) : une série à ton meilleur niveau vaut 10 XP, à 80 % 5 XP, à 50 % à peine 1 XP, au-dessus jusqu’à 17 XP. Le travail léger à haute répétition (tendons) se compare donc à lui-même, et après une pause la référence se replace d’elle-même, sans jamais descendre sous 70 % de ton meilleur de tous les temps (des séries trop légères pour ton gabarit restent peu payantes). Tant qu’un muscle est retravaillé dans son délai de récupération, tu ne perds rien : 2 jours pour les poignets, la prise, le tronc, la stabilité et la vivacité, 3 pour les bras, la table et l’endurance, 4 pour le dos et la poussée, 7 pour les jambes. Passé ce délai, la note perd un quart de point par jour, quel que soit le niveau (environ 2 notes par semaine sans effort) ; l’XP correspondante s’affiche sous la note (« −3,2 XP/j »). Faire ton programme au complet à ton niveau mène vers 60 en 3 semaines, 75 en 4 mois, 80 en 6 mois ; chaque record (+25 XP) te fait monter plus vite, et des séries trop légères ne comptent presque pas (une séance doit rapporter au moins 1 XP à la catégorie pour la garder stable). Si tu modifies ton programme, les cibles s’ajustent.<br><br>
@@ -2946,6 +2964,7 @@ document.getElementById('view').addEventListener('click', e => {
   if (a==='startSession') openSession(b.dataset.kind, currentTab()==='jour' ? (dayCursor||TODAY()) : TODAY());
   else if (a==='cardio') openCardio();
   else if (a==='ladder') openLadder(b.dataset.k);
+  else if (a==='carCmp'){ carCmp = +b.dataset.v; lsSet('cap3-cmp', String(carCmp)); render(); }
   else if (a==='resumeDraft') resumeDraft();
   else if (a==='ana'){ anaTab = b.dataset.v; lsSet('cap3-ana', anaTab); render(); }
   else if (a==='traj'){ anaTraj = b.dataset.v; lsSet('cap3-traj', anaTraj); render(); }
