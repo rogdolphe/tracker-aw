@@ -320,6 +320,14 @@ body.onb .wrap{max-width:540px;min-height:100dvh;padding:0 18px;display:block}
 .wkh .num.pos{color:var(--good);font-weight:700}
 nav.tabs a.main{position:relative;color:var(--ink)}nav.tabs a.main svg{width:52px;height:52px;padding:13px;border-radius:18px;background:var(--plum);color:#fff;margin-top:-22px;box-shadow:0 4px 14px rgba(0,0,0,.25)}
 nav.tabs a.main[aria-current="page"]{color:var(--accent)}nav.tabs a.main[aria-current="page"] svg{outline:3px solid var(--accent-soft)}
+/* Onglet actif : pastille derrière l'icône, texte de couleur et gras ; Jour plein seulement quand on y est */
+nav.tabs a{position:relative;transition:color .15s}
+nav.tabs a:not(.main) svg{box-sizing:content-box;padding:4px 14px;border-radius:999px;transition:background .15s}
+nav.tabs a:not(.main)[aria-current="page"] svg{background:var(--accent-soft);filter:none}
+nav.tabs a[aria-current="page"]{color:var(--accent);font-weight:800}
+nav.tabs a.main:not([aria-current="page"]) svg{background:var(--surface);color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft),0 4px 12px rgba(0,0,0,.15)}
+nav.tabs a.main:not([aria-current="page"]){color:var(--muted)}
+nav.tabs a.main[aria-current="page"] svg{outline:none;box-shadow:0 0 0 3px var(--accent-soft),0 6px 16px rgba(68,20,57,.35)}
 .acttiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0}
 .acttile{display:grid;gap:2px;text-align:left;padding:10px 12px;border-radius:14px;border:1px solid var(--line);background:var(--surface);min-height:62px;white-space:normal;line-height:1.25;font-weight:400;color:var(--ink)}
 .acttile b{font-size:15px}.acttile span{font-size:12.5px;color:var(--muted)}
@@ -2716,17 +2724,17 @@ function bodyHtml(){
 }
 // ===== Analyse : où tu en es (Argent) et ta progression jour par jour (Physique) =====
 let anaTab = ['argent','physique'].includes(lsGet('cap3-ana')) ? lsGet('cap3-ana') : 'argent', anaDelta = 0, anaCache = null;
-let anaTraj = ['net','carte','zero','ecart'].includes(lsGet('cap3-traj')) ? lsGet('cap3-traj') : 'net', trajCache = null;
+let anaTraj = ['net','desj','carte','zero','ecart'].includes(lsGet('cap3-traj')) ? lsGet('cap3-traj') : 'net', trajCache = null;
 // ---------- Zoom commun à tous les graphiques d'argent (Trajectoire et Et si) ----------
 // Pour chaque graphique : période (1 sem. à 6 mois, ou tout), décalage dans le temps, zoom et décalage de l'axe vertical.
 const ZW = { '1s':7, '2s':14, '1m':30, '3m':91, '6m':182 };
 const ZOPTS = [['1s','1S','1 semaine'],['2s','2S','2 semaines'],['1m','1M','1 mois'],['3m','3M','3 mois'],['6m','6M','6 mois'],['tout','Tout','Tout']];
 const ZS = (() => { try { return JSON.parse(lsGet('cap3-zs') || '{}') || {}; } catch(e){ return {}; } })();
-const zget = k => ZS[k] || (ZS[k] = { r:'tout', sh:0, y:1, ys:0 });
+const zget = k => ZS[k] || (ZS[k] = { r: k==='desj' ? '1m' : 'tout', sh:0, y:1, ys:0 });
 const zsave = () => { const o = {}; Object.entries(ZS).forEach(([k, z]) => o[k] = { r:z.r, sh:0, y:1, ys:0 }); lsSet('cap3-zs', JSON.stringify(o)); };
 // mode : « mixed » (passé + prévu, aujourd'hui aux 2/3), « past » (relevés passés), « future » (prévision qui part d'aujourd'hui)
 function zWin(k, mode){ const z = zget(k), W = ZW[z.r]; if (!W) return null; const tN = dayNum(TODAY()), sh = Math.round(z.sh * W / 2);
-  return mode==='past' ? [tN - W + sh, tN + sh] : mode==='future' ? [tN - Math.round(W*0.1) + sh, tN + Math.round(W*0.9) + sh] : [tN - Math.round(W*2/3) + sh, tN + Math.round(W/3) + sh]; }
+  return mode==='desj' ? [tN - W + sh, tN + Math.round(W*0.7) + sh] : mode==='past' ? [tN - W + sh, tN + sh] : mode==='future' ? [tN - Math.round(W*0.1) + sh, tN + Math.round(W*0.9) + sh] : [tN - Math.round(W*2/3) + sh, tN + Math.round(W/3) + sh]; }
 function zLabel(k, mode){ const w = zWin(k, mode); if (!w) return ''; const a = fromDayNum(w[0]), b = fromDayNum(w[1]), f = d => parseD(d).toLocaleDateString(LOC, { day:'numeric', month:'short' });
   return f(a)+' – '+f(b)+(a.slice(0,4)!==b.slice(0,4) || a.slice(0,4)!==TODAY().slice(0,4) ? ' '+b.slice(0,4) : ''); }
 // Axe vertical : ajusté à ce qui est visible quand on a choisi une période ; puis le facteur de zoom et le décalage ▲▼.
@@ -2741,7 +2749,7 @@ function zoomBar(k, mode, yLabel){ const z = zget(k), win = !!ZW[z.r];
   return `<div class="zbar">${btn('zoomShift', -1, '‹', 'Plus tôt', win ? '' : 'disabled')}<div class="zseg" role="group" aria-label="Période">${ZOPTS.map(([v, l, al]) => `<button data-act="zoom" data-k="${k}" data-v="${v}" aria-pressed="${z.r===v}" aria-label="${al}">${l}</button>`).join('')}</div>${btn('zoomShift', 1, '›', 'Plus tard', win ? '' : 'disabled')}</div>
     <div class="zinfo"><span class="small muted">${win ? zLabel(k, mode) : 'Toute la période'}${z.sh ? ` · <button class="ghost zlink" data-act="zoomShift" data-k="${k}" data-v="0">Aujourd’hui</button>` : ''}<button class="ghost zlink" data-act="zoomReset" hidden>↺ Revenir</button></span>
       <span class="zy"><span class="small muted">↕ ${yLabel || 'Montants'}</span>${btn('yz', 'out', '−', 'Axe vertical : voir plus large')}${btn('yz', 'in', '+', 'Axe vertical : agrandir')}${z.y > 1 ? btn('yz', 'up', '▲', 'Plus haut') + btn('yz', 'down', '▼', 'Plus bas') : ''}${z.y!==1 || z.ys ? `<button class="ghost zlink" data-act="yz" data-k="${k}" data-v="auto">Auto</button>` : ''}</span></div>`; }
-const TRAJ_MODE = { net:'mixed', carte:'mixed', zero:'past', ecart:'past' };
+const TRAJ_MODE = { net:'mixed', desj:'desj', carte:'mixed', zero:'past', ecart:'past' };
 const FINE = () => matchMedia('(pointer:fine)').matches;
 function viewBody(){
   const tabs = [['argent','Argent'],['physique','Physique']];
@@ -2881,12 +2889,15 @@ function trajData(){
   const zero = anaTraj==='zero' ? SN.filter(b => b.date >= addDays(t, -183)).map(b => { const pj = projFrom(b, 640); return { date:b.date, zero: pj.zeroDate }; }) : null;
   // Écart avec la prévision à chaque relevé (« Général » : Desjardins + WS chèque − carte)
   const gaps = SN.map(b => comparePerf(b)).filter(Boolean).map(p => ({ date:p.cur.date, gap:p.net.gap, days:p.days }));
-  const d = { t, real, base: fwd(base, 'net'), pace: fwd(pace, 'net'), baseC: fwd(base, 'C'), paceC: fwd(pace, 'C'), plan, planNet, heading, I0, s0, planToday, last, zero, gaps, goal: c.carteZero, I };
+  // Desjardins jour par jour : plan, ton budget et ton rythme réel, jusqu'à 3 mois devant
+  const dly = (pj, from) => pj ? pj.rows.filter(r => r.date >= from && r.date <= addDays(t, 91)).map(r => ({ x:dayNum(r.date), y:r.D, date:r.date, pay:r.payIn, card:r.payAmt || 0 })) : [];
+  const desj = { plan: dly(planPj, s0.date), base: dly(base, last.date), pace: dly(pace, last.date) };
+  const d = { t, real, desj, base: fwd(base, 'net'), pace: fwd(pace, 'net'), baseC: fwd(base, 'C'), paceC: fwd(pace, 'C'), plan, planNet, heading, I0, s0, planToday, last, zero, gaps, goal: c.carteZero, I };
   trajCache = { v:S._v, t, d }; return d;
 }
 function trajHtml(){
   const D = trajData(); if (!D) return '';
-  const { real, last, t, I } = D, first = real[0], lastR = real[real.length-1], tabs = [['net','Avoir net'],['carte','Carte'],['zero','Date visée'],['ecart','Écarts']];
+  const { real, last, t, I } = D, first = real[0], lastR = real[real.length-1], tabs = [['net','Avoir net'],['desj','Desjardins'],['carte','Carte'],['zero','Date visée'],['ecart','Écarts']];
   const pm = v => (v >= 0 ? '+' : '−') + money0(Math.abs(v)).replace('-','');
   let txt = '', box = '';
   if (anaTraj==='net'){
@@ -2898,6 +2909,20 @@ function trajHtml(){
       + (D.planNet.length ? (() => { const pn = D.planNet.filter(p => p.x <= dayNum(lastR.date)).pop(), df = pn ? lastR.net - pn.y : 0; return pn ? ` Le plan du ${dday(D.s0.date)} prévoyait <b>${money0(pn.y)}</b> pour le ${dday(lastR.date).replace(/\.$/,'')} : ${Math.abs(df) < 25 ? '<b>dans le plan</b>.' : df < 0 ? `<b class="kpi-neg">${money0(-df)} de moins</b>.` : `<b>${money0(df)} de plus</b>.`}` : ''; })() : '')
       + ` Plus la ligne monte, mieux c’est : à 0 $, ce que tu as couvre ta dette.`;
     box = chartBox('tNet', 240, 'Avoir net réel et prévu');
+  } else if (anaTraj==='desj'){
+    const X = D.desj, at = (A, day) => A.filter(p => p.date <= day).pop(), sg = v => v < 0 ? 'kpi-neg' : '';
+    const d21 = addDays(t, 21), b21 = at(X.base, d21), p21 = at(X.plan, d21), r21 = at(X.pace, d21), pT = at(X.plan, lastR.date);
+    const pay = X.base.find(p => p.pay && p.date > lastR.date), pre = pay ? at(X.base, addDays(pay.date, -1)) : null, preP = pay ? at(X.plan, addDays(pay.date, -1)) : null, payP = pay ? X.plan.find(p => p.date === pay.date) : null;
+    const low = X.base.filter(p => p.date <= d21).reduce((m, p) => !m || p.y < m.y ? p : m, null);
+    const dd = d => dday(d).replace(/\.$/,'');
+    const vs = (v, ref) => { if (ref==null) return ''; const df = v - ref; return Math.abs(df) < 25 ? 'comme le plan' : df < 0 ? `<span class="kpi-neg">${money0(-df)} de moins que le plan</span>` : `${money0(df)} de plus que le plan`; };
+    const tile = (lab, v, sub) => `<div><span class="small muted">${lab}</span><b class="${sg(v)}">${money0(v)}</b><span class="small muted">${sub}</span></div>`;
+    box = `<div class="trajsum">${pre ? tile('Juste avant la paye · '+dd(pre.date), pre.y, vs(pre.y, preP && preP.y)) : ''}${b21 ? tile('Dans 3 semaines · '+dd(d21), b21.y, vs(b21.y, p21 && p21.y) + (r21 ? ` · <span class="${sg(r21.y)}">${money0(r21.y)}</span> à ton rythme réel` : '')) : ''}</div>`
+      + chartBox('tDesj', 240, 'Desjardins : réel, plan et prévu sur 3 semaines');
+    txt = `Le ${dday(lastR.date)}, Desjardins est à <b class="${sg(lastR.D)}">${money0(lastR.D)}</b>${pT ? ` : <b>${vs(lastR.D, pT.y)}</b>.` : '.'}`
+      + (pay && payP ? ` À la paye du ${dd(pay.date)}, ce qui dépasse ton coussin va sur la carte : paiement prévu <b>${money0(pay.card)}</b>${Math.abs(pay.card - payP.card) >= 25 ? `, le plan prévoyait ${money0(payP.card)} (<b class="${pay.card < payP.card ? 'kpi-neg' : ''}">${pay.card < payP.card ? '−' : '+'}${money0(Math.abs(pay.card - payP.card))}</b>)` : ', comme le plan'}. C’est pour ça qu’après une paye, Desjardins revient près du plan : l’écart passe sur la carte.` : '')
+      + (low && low.y < 0 ? ` <b class="kpi-neg">Découvert prévu : ${money0(low.y)} le ${dd(low.date)}.</b>` : '')
+      + ` Touche le graphique pour lire chaque jour et l’écart avec le plan.`;
   } else if (anaTraj==='carte'){
     const pt = D.planToday, diff = pt ? D.last.capone - pt.C : null;
     txt = pt ? `Le ${dday(D.s0.date)}, le plan prévoyait ta carte à <b>${money0(-pt.C)}</b> le ${dday(D.last.date).replace(/\.$/,'')}. Elle est à <b>${money0(-D.last.capone)}</b> : ${Math.abs(diff) < 25 ? '<b>dans le plan</b>.' : diff > 0 ? `<b class="kpi-neg">${money0(diff)} de dette de plus que prévu</b>.` : `<b>${money0(-diff)} de dette de moins que prévu</b>, bravo.`}`
@@ -2936,7 +2961,7 @@ function afterTraj(){
   const todayLine = (lo, hi) => ({ label:'_auj', data:[{ x:tN, y:lo }, { x:tN, y:hi }], borderColor:css('--line'), borderWidth:1, pointRadius:0, borderDash:[2,3] });
   // Période : 1 mois / 3 mois autour d'aujourd'hui (le passé pour « Date visée »), ou tout.
   // Fenêtre : aujourd'hui aux 2/3 (passé à gauche, prévu à droite), décalée par les flèches d'une demi-fenêtre à la fois.
-  const win = past => zWin(anaTraj, past ? 'past' : 'mixed');
+  const win = past => zWin(anaTraj, past ? 'past' : TRAJ_MODE[anaTraj]==='desj' ? 'desj' : 'mixed');
   const fitY = (datasets, w, floor0) => { if (!w) return {}; const ys = []; datasets.forEach(ds => { if (/^_|^Objectif/.test(ds.label)) return; ds.data.forEach(p => { if (p.x >= w[0] && p.x <= w[1] && p.y!=null) ys.push(p.y); }); });
     if (!ys.length) return {}; let lo = Math.min(...ys), hi = Math.max(...ys); const pad = Math.max(20, (hi - lo)*0.12); lo -= pad; hi += pad; if (floor0 && lo < 0 && Math.min(...ys) >= 0) lo = 0; if (floor0 && hi > 0 && Math.max(...ys) <= 0) hi = 0; return { min:lo, max:hi }; };
   const zoomOpt = () => ({ zoom:{ drag:{ enabled: FINE(), backgroundColor:'rgba(116,36,95,.12)', borderColor:css('--accent'), borderWidth:1 }, wheel:{ enabled:false }, pinch:{ enabled:false }, mode:'xy',
@@ -2952,6 +2977,19 @@ function afterTraj(){
   if (anaTraj==='net' && el('tNet')){
     const all = D.real.map(r => r.net).concat(D.base.map(p => p.y), D.pace.map(p => p.y)), lo = Math.min(0, ...all), hi = Math.max(0, ...all);
     mk('tNet', [realSet('net', 'Réel'), ...(D.planNet.length ? [fwdSet('Plan du '+dday(D.s0.date), D.planNet, css('--muted'), [2,3])] : []), fwdSet('Prévu : ton budget', D.base, css('--accent'), [6,4]), ...(D.pace.length ? [fwdSet('Prévu : ton rythme réel', D.pace, '#b26a00', [2,3])] : []), todayLine(lo, hi)]);
+  }
+  if (anaTraj==='desj' && el('tDesj')){
+    const X = D.desj, all = D.real.map(r => r.D).concat(X.plan.map(p => p.y), X.base.map(p => p.y)), lo = Math.min(0, ...all), hi = Math.max(0, ...all);
+    const planAt = new Map(X.plan.map(p => [p.x, p.y]));
+    const sets = [realSet('D', 'Réel'), ...(X.plan.length ? [fwdSet('Plan du '+dday(D.s0.date), X.plan, css('--muted'), [2,3])] : []), fwdSet('Prévu : ton budget', X.base, css('--accent'), [6,4]), ...(X.pace.length ? [fwdSet('Prévu : ton rythme réel', X.pace, '#b26a00', [2,3])] : []), todayLine(lo, hi)];
+    sets.forEach(ds => { if (ds.label !== 'Réel') ds.tension = 0; });
+    mk('tDesj', sets);
+    const c = charts[charts.length-1]; if (c){ c.options.interaction = { mode:'x', intersect:false };
+      c.options.plugins.tooltip = Object.assign({}, tip, { mode:'x', intersect:false, callbacks: Object.assign({}, tip.callbacks, {
+        label: it => { const L = it.dataset.label; if (/^_/.test(L)) return null; const nm = /^Plan/.test(L) ? 'Plan' : /budget/.test(L) ? 'Ton budget' : /rythme/.test(L) ? 'Ton rythme' : L;
+          if (nm==='Plan' || !planAt.has(it.parsed.x)) return nm+' : '+money0(it.parsed.y); const df = it.parsed.y - planAt.get(it.parsed.x);
+          return nm+' : '+money0(it.parsed.y)+(Math.abs(df) < 1 ? ' (= plan)' : ' ('+(df > 0 ? '+' : '−')+money0(Math.abs(df))+')'); } }) });
+      c.update('none'); }
   }
   if (anaTraj==='carte' && el('tCarte')){
     // La dette est montrée en négatif (c'est de l'argent en moins) : 0 $ en haut = carte remboursée, plus la ligne monte, mieux c'est.
