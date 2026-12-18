@@ -330,6 +330,7 @@ nav.tabs a.main:not([aria-current="page"]){color:var(--muted)}
 nav.tabs a.main[aria-current="page"] svg{outline:none;box-shadow:0 0 0 3px var(--accent-soft),0 6px 16px rgba(68,20,57,.35)}
 .acttiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0}
 .acttile{display:grid;gap:2px;text-align:left;padding:10px 12px;border-radius:14px;border:1px solid var(--line);background:var(--surface);min-height:62px;white-space:normal;line-height:1.25;font-weight:400;color:var(--ink)}
+.acttiles > .acttile:last-child:nth-child(odd){grid-column:1/-1;min-height:48px}
 .acttile b{font-size:15px}.acttile span{font-size:12.5px;color:var(--muted)}
 .acttile[aria-pressed="true"]{border-color:var(--good);background:var(--good-soft)}.acttile[aria-pressed="true"] b{color:var(--good)}
 .obpts{margin:0;padding-left:20px;display:grid;gap:8px}.obpts li{line-height:1.4}
@@ -667,12 +668,12 @@ function parseRaw(R){
     smoke:{ startTarget: nv(g('FumeeDepart')) }, goalWeight: nv(g('PoidsVise')), carteZero: g('CarteZeroVisee') ? String(g('CarteZeroVisee')).slice(0,10) : null,
     flexPaid: Object.fromEntries(String(g('PaiementsFaits')||'').split(',').map(x => x.trim().split(':')).filter(a => a.length===2 && /^\d{4}-\d{2}-\d{2}$/.test(a[1])).map(([id,d]) => [id+'|'+d.slice(0,7), d])) } : null;
   // Programme
-  const P = { rotation:[], sessions:{}, phases:[] }; let inPh = false;
+  const P = { rotation:[], home:[], sessions:{}, phases:[] }; let inPh = false;
   R.programme.forEach(r => {
     if (r[0]==='Phase'){ inPh = true; return; }
     if (inPh){ if (r[1]!=='' && r[1]!=null) P.phases.push({ name:String(r[1]), from:+r[2]||0, sets:+r[3]||2, effort:String(r[4]||''), note:String(r[5]||'') }); return; }
     const k = String(r[0]||'').trim(); if (!k) return;
-    if (!P.sessions[k]){ P.sessions[k] = { name:String(r[1]||k), warmup:[], exercises:[] }; P.rotation.push(k); }
+    if (!P.sessions[k]){ P.sessions[k] = { name:String(r[1]||k), warmup:[], exercises:[] }; (isHomeK(k) ? P.home : P.rotation).push(k); }
     if (r[4]==='echauffement' || +r[2]===0) P.sessions[k].warmup.push(String(r[3]).replace(/^Échauffement : /,''));
     else { const kd = KIND_MAP[String(r[4]||'').toLowerCase()] || guessKind(r[3]); const ld = (kd==='band' || kd==='bandhold') ? (r[6]!=='' && r[6]!=null ? String(r[6]).replace(/^Bande\s*/i,'') : null) : nv(r[6]);
       P.sessions[k].exercises.push({ name:canonName(r[3]), kind: /assist/i.test(String(r[3])) ? 'assist' : kd, reps:String(r[5]||''), load:ld, minPhase:+r[7]||1, note:String(r[8]||''), unit:'lb' }); }
@@ -1171,7 +1172,42 @@ function weekMoneyHtml(){
     ${tip}${evList}<details><summary class="small">Mouvements prévus (sans les dépenses du jour)</summary>${moves || '<div class="small muted">Aucun.</div>'}</details></section>`;
 }
 const SESS_MAX = 5, SESS_L = 'ABCDE';   // jusqu'à 5 séances dans la rotation (A à E)
-const isStrength = w => w.kind==='libre' || /^[A-E]$/.test(w.kind);
+const isHomeK = k => /^M\d$/.test(String(k||''));   // séances à la maison : M1, M2, M3 (rotation à part)
+const HOME_MAX = 3;
+const isStrength = w => w.kind==='libre' || /^[A-E]$/.test(w.kind) || isHomeK(w.kind);
+const isHome = w => isHomeK(w.kind), isGym = w => isStrength(w) && !isHome(w);
+function nextHomeKind(){ const P = S.program; if (!P || !P.home.length) return null; const rot = P.home, last = S.workouts.filter(w => rot.includes(w.kind)).pop(); return last ? rot[(rot.indexOf(last.kind)+1) % rot.length] : rot[0]; }
+// Programme maison proposé : poids à la strap, bandes (poignée de porte, poignées), tapis, poids du corps.
+const HOME_WU = { M1:['Rotations des poignets et des coudes, 1 min','Pronation et supination à la bande légère, 15 chaque','Pull-apart à la bande, 15','Pompes faciles, 8'],
+  M2:['Marche sur place et rotations des épaules, 2 min','Squats au poids du corps, 10','Pull-apart à la bande, 15','Chat-vache sur le tapis, 8'] };
+const HOME_PROG = {
+  M1:['Maison : poignet et main', [
+    ['Rising à la strap','poids','12-15','','Un bras à la fois, contrôle la descente'],
+    ['Cupping à la strap','poids','12-15','','Un bras à la fois'],
+    ['Pronation à la bande','bande','12-15','30-60','Bande sur la poignée de porte'],
+    ['Supination à la bande','bande','12-15','15-30',''],
+    ['Tenue de pronation à la bande','bande-temps','20-40 s','30-60','Tiens la position de table'],
+    ['Pompes','corps','8-15','',''],
+    ['Planche','temps','30-60 s','','Sur le tapis'] ]],
+  M2:['Maison : corps complet', [
+    ['Squat à la bande','bande','12-15','60-100',''],
+    ['Tirage horizontal à la bande','bande','12-15','30-60','Bande sur la poignée de porte'],
+    ['Développé à la bande (poignées)','bande','10-15','Poignées',''],
+    ['Fentes','corps','8-12','','Chaque jambe'],
+    ['Side pressure à la bande','bande','12-15','30-60','Un bras à la fois'],
+    ['Curl à la bande (poignées)','bande','12-15','Poignées',''],
+    ['Relevé de jambes au sol','corps','10-15','','Sur le tapis'],
+    ['Dead bug','corps','8-12','','Chaque côté'] ]] };
+const homeRows = k => { const [name, ex] = HOME_PROG[k]; return HOME_WU[k].map(w => [k, name, 0, 'Échauffement : '+w, 'echauffement', '', '', 1, '']).concat(ex.map((e, j) => [k, name, j+1, e[0], e[1], e[2], e[3], 1, e[4]])); };
+function addHomeProgram(){ if (!clubOK()){ toast('Mets d’abord le script à jour (nouveau Code.gs) pour pouvoir modifier le programme.'); return false; }
+  ['M1','M2'].forEach(k => enqueue({ t:'programme', session:k, rows: homeRows(k) })); toast('Séances maison M1 et M2 ajoutées.'); return true; }
+function openHomeSetup(d){
+  openSheet('Programme maison', `<div class="muted small">Deux séances qui alternent, avec ton matériel : poids à la strap, bandes (poignée de porte et poignées), tapis et poids du corps. Tu pourras tout modifier ensuite dans Corps.</div>
+    ${['M1','M2'].map(k => `<div class="warmup"><b>${k} · ${esc(HOME_PROG[k][0])}</b><div class="small muted">Échauffement : ${esc(HOME_WU[k].join(' · '))}</div><ul>${HOME_PROG[k][1].map(e => `<li>${esc(e[0])} · ${esc(e[2])}${e[3] ? ' · bande '+esc(e[3]) : ''}</li>`).join('')}</ul></div>`).join('')}
+    <button class="primary" data-h="go">Ajouter et commencer M1</button><button class="ghost" data-h="add">Ajouter seulement</button>`, el => {
+    el.onclick = e => { const b = e.target.closest('[data-h]'); if (!b) return; if (!addHomeProgram()) return; closeSheet(); if (b.dataset.h==='go') setTimeout(() => openSession('M1', d), 60); };
+  });
+}
 const isCardio = w => w.kind==='cardio' || (w.exercises||[]).some(e => e.kind==='cardio' && (e.min||0) > 0);
 function sessionsSinceStart(){ const st = cfg().trainingStart; return S.workouts.filter(w => isStrength(w) && w.date >= st).length; }
 function phaseNow(){ const P = S.program; if (!P) return null; const n = sessionsSinceStart(); let ph = P.phases[0], idx = 0; P.phases.forEach((p,i) => { if (n >= p.from){ ph = p; idx = i; } }); return Object.assign({ idx:idx+1, count:n, next:P.phases[idx+1] }, ph); }
@@ -1893,7 +1929,7 @@ function howToTrain(k){
   const other = { tab:'une soirée au club', end:'du cardio (nage, vélo)', viv:'de la corde ou des mountain climbers', fin:'des soldes à la prévision ou mieux' };
   if (other[k]) return other[k];
   const P = S.program; if (!P) return '';
-  const hits = []; P.rotation.forEach(sk => (P.sessions[sk].exercises||[]).forEach(e => { const m = exSplit(e); if ((m[k]||0) >= .5) hits.push({ sk, name:e.name, w:m[k] }); }));
+  const hits = []; P.rotation.concat(P.home).forEach(sk => (P.sessions[sk].exercises||[]).forEach(e => { const m = exSplit(e); if ((m[k]||0) >= .5) hits.push({ sk, name:e.name, w:m[k] }); }));
   if (!hits.length) return '';
   const bySess = {}; hits.forEach(x => (bySess[x.sk] = bySess[x.sk] || []).push(x.name));
   const best = Object.keys(bySess).sort((a, b) => bySess[b].length - bySess[a].length)[0];
@@ -2266,17 +2302,19 @@ function viewJour(){
   h += weekReviewHtml();   // le dimanche et le lundi
   // Entraînement
   const co = coach(d);
-  const gym = todays.some(isStrength), car = todays.some(isCardio), rest = todays.some(w => w.kind==='repos'), club = isClubDay(d);
+  const gym = todays.some(isGym), home = todays.some(isHome), car = todays.some(isCardio), rest = todays.some(w => w.kind==='repos'), club = isClubDay(d);
   const detailed = todays.filter(w => isStrength(w) || isCardio(w));
   const bw = bwDay, lastW = S.body[S.body.length-1] || {};
   h += `<section class="card jcard jcorps" aria-label="Corps"><h2>Corps</h2>
     <h3>Qu’as-tu fait ${d===t ? 'aujourd’hui' : 'ce jour-là'} ?</h3><div class="small muted">Touche une case pour l’entrer.</div>
     ${(() => { const nk = co.kind && P && P.sessions[co.kind] ? co.kind : (P ? P.rotation[0] : 'A'), main = (PROF.types || [])[0], mainOn = main && todays.some(w => w.cardio && w.cardio.type===main);
       const tile = (act, v, on, title, sub, extra) => `<button class="acttile" data-act="${act}" data-v="${v}" ${extra||''} aria-pressed="${on}"><b>${on ? '✓ ' : ''}${title}</b><span>${sub}</span></button>`;
-      return `<div class="acttiles">${tile('train', 'gym', gym, gym ? 'Séance faite' : 'Séance '+esc(nk), gym ? 'touche pour la voir' : esc(P && P.sessions[nk] ? P.sessions[nk].name : 'ton programme'))}
+      const hk = nextHomeKind();
+      return `<div class="acttiles">${tile('train', 'gym', gym, 'Gym', gym ? 'fait · touche pour la voir' : 'séance '+esc(nk)+(P && P.sessions[nk] ? ' · '+esc(P.sessions[nk].name) : ''))}
+        ${tile('train', 'home', home, 'Maison', home ? 'fait · touche pour la voir' : hk ? 'séance '+esc(hk)+' · '+esc(P.sessions[hk].name.replace(/^Maison : /,'')) : 'bandes, strap, poids du corps')}
         ${main && !['aw','muscu'].includes(PROF_K) ? tile('trainType', esc(main), mainOn, esc(main), 'durée, intensité') : ''}
+        ${tile('train', 'cardio', car && !mainOn, 'Cardio', 'nage, corde, vélo, marche, yoga…')}
         ${PROF.club ? tile('train', 'club', club, 'Club', 'pratique ou tournoi') : ''}
-        ${tile('train', 'cardio', car && !mainOn, 'Autre activité', 'marche, vélo, yoga, n’importe quoi')}
         ${tile('train', 'rien', rest, 'Repos', 'pas d’entraînement')}</div>`; })()}
     ${detailed.length ? `<div class="muted small">${detailed.map(w => esc(summarizeWorkout(w))).join(' · ')}</div>` : ''}
     ${club ? `<div class="muted small">${S.club.filter(x => x.date===d).map(x => x.type==='Tournoi' ? 'Tournoi : '+(x.won||0)+' V · '+(x.lost||0)+' D'+(x.place?' · '+(x.place===1?'1re':x.place+'e')+' place':'') : 'Club : '+x.matches+' matchs'+(x.level?' · à ton niveau : '+esc(x.level):'')).join(' · ')}</div>` : ''}
@@ -2516,12 +2554,16 @@ function viewTrain(){
   let h = `<header class="top"><div><div class="muted small">Phase ${ph.idx} sur ${P.phases.length} · ${esc(ph.name)} · ${ph.sets} séries${ph.effort ? ' · effort '+esc(ph.effort) : ''}</div><h1>Corps</h1>
     <div class="muted small">${ph.count} séance${ph.count>1?'s':''} depuis le ${dday(cfg().trainingStart)}${ph.next ? ` · phase suivante (${esc(ph.next.name)}) après ${ph.next.from} séances` : ''}${ph.note ? '. '+esc(ph.note) : ''}</div></div></header>`;
   // 1. Les séances du programme : c'est d'ici qu'on commence ou qu'on modifie une séance
-  const nextK = nextSessionKind(), freeL = SESS_L.split('').find(l => !P.sessions[l]);
+  const nextK = nextSessionKind(), freeL = SESS_L.split('').find(l => !P.sessions[l]), nextH = nextHomeKind(), freeH = ['M1','M2','M3'].find(l => !P.sessions[l]);
+  const sessRow = (k, nextK, canDel) => { const s = P.sessions[k], n = s.exercises.length; return `<div class="sessrow${k===nextK ? ' next' : ''}"><span class="sessk">${esc(k)}</span><span class="sessn"><b>${esc(s.name)}</b><span class="small muted">${k===nextK ? 'prochaine · ' : ''}${n} exercice${n>1 ? 's' : ''}</span></span><button class="${k===nextK ? 'primary' : ''}" data-act="startSession" data-kind="${esc(k)}">Commencer</button></div>
+      <details class="sessd"><summary class="small">Voir et modifier</summary><div class="row"><button class="ghost" data-act="editProg" data-v="${esc(k)}">Modifier la séance ${esc(k)}</button>${canDel ? `<button class="ghost" data-act="delSess" data-v="${esc(k)}" style="color:var(--bad)">Retirer cette séance</button>` : ''}</div><div class="warmup"><b>Échauffement</b><ul>${s.warmup.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></div><table class="ptab"><tbody>${s.exercises.map(e => `<tr><td>${esc(e.name)}${(e.minPhase||1)>1?` <span class="pill na">dès phase ${e.minPhase}</span>`:''}<div class="muted small">${esc(e.note||'')}</div></td><td class="n">${esc(e.reps)}</td><td class="n">${e.load?e.load+' lb':''}</td></tr>`).join('')}</tbody></table></details>`; };
   h += `<section class="card" aria-label="Séances"><div class="row between"><h2>Séances</h2><span class="small muted">rotation ${P.rotation.join(' → ')}</span></div>
-    ${P.rotation.map(k => { const s = P.sessions[k], n = s.exercises.length; return `<div class="sessrow${k===nextK ? ' next' : ''}"><span class="sessk">${esc(k)}</span><span class="sessn"><b>${esc(s.name)}</b><span class="small muted">${k===nextK ? 'prochaine · ' : ''}${n} exercice${n>1 ? 's' : ''}</span></span><button class="${k===nextK ? 'primary' : ''}" data-act="startSession" data-kind="${esc(k)}">Commencer</button></div>
-      <details class="sessd"><summary class="small">Voir et modifier</summary><div class="row"><button class="ghost" data-act="editProg" data-v="${esc(k)}">Modifier la séance ${esc(k)}</button>${P.rotation.length > 2 ? `<button class="ghost" data-act="delSess" data-v="${esc(k)}" style="color:var(--bad)">Retirer cette séance</button>` : ''}</div><div class="warmup"><b>Échauffement</b><ul>${s.warmup.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></div><table class="ptab"><tbody>${s.exercises.map(e => `<tr><td>${esc(e.name)}${(e.minPhase||1)>1?` <span class="pill na">dès phase ${e.minPhase}</span>`:''}<div class="muted small">${esc(e.note||'')}</div></td><td class="n">${esc(e.reps)}</td><td class="n">${e.load?e.load+' lb':''}</td></tr>`).join('')}</tbody></table></details>`; }).join('')}
+    ${P.rotation.map(k => sessRow(k, nextK, P.rotation.length > 2)).join('')}
     <div class="row"><button class="ghost" data-act="startSession" data-kind="libre">+ Séance libre</button>${P.rotation.length < SESS_MAX && freeL ? `<button class="ghost" data-act="addSess" data-v="${freeL}">+ Ajouter la séance ${freeL}</button>` : ''}</div>
-    <div class="muted small">Jusqu’à 5 séances (A à E) : au-delà, chacune reviendrait trop rarement pour que tes charges progressent.</div></section>`;
+    <div class="muted small">Jusqu’à 5 séances (A à E) : au-delà, chacune reviendrait trop rarement pour que tes charges progressent.</div>
+    <div class="row between" style="margin-top:14px"><h3 style="margin:0">À la maison</h3>${P.home.length ? `<span class="small muted">rotation ${P.home.join(' → ')}</span>` : ''}</div>
+    ${P.home.length ? P.home.map(k => sessRow(k, nextH, P.home.length > 1)).join('') + (P.home.length < HOME_MAX && freeH ? `<div class="row"><button class="ghost" data-act="addSess" data-v="${freeH}">+ Ajouter la séance ${freeH}</button></div>` : '')
+      : `<div class="small muted">Deux séances pour les jours sans gym : poids à la strap, bandes, tapis et poids du corps.</div><div class="row"><button class="ghost" data-act="homeSetup">Voir le programme maison proposé</button></div>`}</section>`;
   // 2. Les 7 jours, avec le détail complet de la séance d'aujourd'hui
   h += weekCardHtml();
   // 2. Charges et tenues : touche une ligne pour voir sa courbe
@@ -3230,7 +3272,7 @@ function allExerciseNames(){
 }
 function openProgEditor(k, isNew){
   const P = S.program; if (!P) return;
-  const base = P.sessions[k] || (isNew ? { name:'Séance '+k, warmup:(P.sessions[P.rotation[0]] || {}).warmup || [], exercises:[] } : null); if (!base) return;
+  const base = P.sessions[k] || (isNew ? { name: isHomeK(k) ? 'Maison '+k.slice(1) : 'Séance '+k, warmup:(P.sessions[isHomeK(k) && P.home[0] ? P.home[0] : P.rotation[0]] || {}).warmup || [], exercises:[] } : null); if (!base) return;
   const st = { name: base.name, list: base.exercises.map(e => Object.assign({}, e)), add:{ name:'', kind:'reps', reps:'10-12', load:'' } };
   const usesLoad = kd => kd==='reps' || kd==='band' || kd==='bandhold';
   const draw = el => {
@@ -3271,7 +3313,7 @@ function openProgEditor(k, isNew){
         if (!clubOK()){ toast('Mets d’abord le script à jour (nouveau Code.gs) pour pouvoir modifier le programme.'); return; }
         const rows = base.warmup.map(w => [k, st.name, 0, 'Échauffement : '+w, 'echauffement', '', '', 1, ''])
           .concat(st.list.map((e,j) => [k, st.name, j+1, e.name, KIND_FR[e.kind]||'poids', e.reps||'', e.load==null ? '' : e.load, e.minPhase||1, e.note||'']));
-        enqueue({ t:'programme', session:k, rows }); closeSheet(); toast(isNew ? 'Séance '+k+' ajoutée à ta rotation.' : 'Séance '+k+' mise à jour.'); return; }
+        enqueue({ t:'programme', session:k, rows }); closeSheet(); toast(isNew ? 'Séance '+k+(isHomeK(k) ? ' ajoutée à tes séances maison.' : ' ajoutée à ta rotation.') : 'Séance '+k+' mise à jour.'); return; }
       draw(el); };
   });
 }
@@ -3417,7 +3459,7 @@ function renderSession(el){
   const cards = G.map((g, gi) => { const nx = G[gi+1], lastX = sess.exercises[g.idx[g.idx.length-1]];
     const canLink = !!nx && lastX.kind!=='cardio' && sess.exercises[nx.idx[0]].kind!=='cardio';
     return g.ss && g.idx.length > 1 ? ssCard(g, String.fromCharCode(65 + L++), canLink) : exCard(g.idx[0], canLink); }).join('');
-  el.innerHTML = `${P && !sess.editId ? `<div class="row"><span class="small muted">Séance :</span>${[...P.rotation,'libre'].map(k => `<button class="seg" data-s="switch" data-v="${k}" aria-pressed="${sess.kind===k}">${k==='libre'?'Libre':k}</button>`).join('')}</div>` : ''}
+  el.innerHTML = `${P && !sess.editId ? `<div class="row"><span class="small muted">Séance :</span>${[...P.rotation, ...P.home,'libre'].map(k => `<button class="seg" data-s="switch" data-v="${k}" aria-pressed="${sess.kind===k}">${k==='libre'?'Libre':k}</button>`).join('')}</div>` : ''}
    ${restBarHtml()}
    ${sess._other ? `<div class="banner draftb small row between"><span>Tu as une autre séance commencée : ${esc(sess._other)}. Si tu notes ici, elle sera remplacée.</span><button class="ghost" data-s="resumeOther">La reprendre</button></div>` : ''}
    <label class="f" for="sDate">Date<input id="sDate" type="date" value="${sess.date}"></label>
@@ -3851,7 +3893,8 @@ document.getElementById('view').addEventListener('click', e => {
   else if (a==='dayNext'){ const n = addDays(dayCursor||TODAY(), 1); dayCursor = n >= TODAY() ? null : n; render(); }
   else if (a==='train'){ const d = dayCursor||TODAY(), v = b.dataset.v, todays = S.workouts.filter(w => w.date===d);
     const has = id => todays.some(w => w._id===id), del = id => enqueue({ t:'delWorkout', id });
-    if (v==='gym'){ if (has('G'+d)) del('G'+d); else if (todays.some(isStrength)) openGymDay(d); else { const co = coach(d); openSession(co.kind, d); } }
+    if (v==='gym'){ if (has('G'+d)) del('G'+d); else if (todays.some(isGym)) openGymDay(d); else { const co = coach(d); openSession(co.kind && !isHomeK(co.kind) ? co.kind : nextSessionKind(), d); } }
+    else if (v==='home'){ const hk = nextHomeKind(); if (!hk) openHomeSetup(d); else if (todays.some(isHome)) openGymDay(d); else openSession(hk, d); }
     else if (v==='cardio') openCardio(d);
     else if (v==='club') openClub(d);
     else { if (has('R'+d)) del('R'+d); else { if (has('G'+d)) del('G'+d); if (has('K'+d)) del('K'+d); enqueue({ t:'session', id:'R'+d, date:d, kind:'repos', title:'Repos', phase:'', note:'', sets:[], cardio:[] }); } } }
@@ -3861,6 +3904,7 @@ document.getElementById('view').addEventListener('click', e => {
   else if (a==='saveBody') saveBody();
   else if (a==='rival') toggleRival(b.dataset.v);
   else if (a==='editProg') openProgEditor(b.dataset.v);
+  else if (a==='homeSetup') openHomeSetup(dayCursor||TODAY());
   else if (a==='month') openMonth();
   else if (a==='flexPaid'){ setFlexPaid(b.dataset.id, b.dataset.v.slice(0,7), b.dataset.v); toast('Noté : payé le '+dday(b.dataset.v)+'. N’oublie pas de mettre ton solde Desjardins à jour.'); }
   else if (a==='flexUndo') setFlexPaid(b.dataset.id, b.dataset.v, null);
