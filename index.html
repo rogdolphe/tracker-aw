@@ -334,6 +334,7 @@ nav.tabs a.main[aria-current="page"] svg{outline:none;box-shadow:0 0 0 3px var(-
 .fitlvl{display:grid;gap:4px;padding:10px 12px;margin:6px 0 10px;border-radius:12px;background:var(--accent-soft)}
 .fitlist{display:grid;gap:4px;margin:8px 0}.fitlist > div{display:grid;gap:1px;padding:6px 10px;border-radius:10px;border:1px solid var(--line)}.fitlist > div.on{border-color:var(--accent);background:var(--accent-soft)}.fitlist span{color:var(--muted)}
 .fithist{display:grid;gap:2px;margin-top:8px}.fithist > div{display:grid;grid-template-columns:70px 1fr auto;gap:8px}.fithist b.up{color:var(--good)}.fithist b.down{color:var(--bad)}
+.wmseg{margin:8px 0 10px}.wkm.wkb + .wkm.wkb{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
 .mvlink{all:unset;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;color:inherit}.mvlink:focus-visible{outline:2px solid var(--accent);border-radius:4px}
 .acttile b{font-size:15px}.acttile span{font-size:12.5px;color:var(--muted)}
 .acttile[aria-pressed="true"]{border-color:var(--good);background:var(--good-soft)}.acttile[aria-pressed="true"] b{color:var(--good)}
@@ -1167,7 +1168,7 @@ function upcomingHtml(t){
     ${later.length ? `<div class="small muted" style="margin-top:4px">Ensuite</div>${later.map(p => line(p, false)).join('')}` : ''}
     ${notif==='default' && (due.length || later.length) ? `<div class="small"><button class="ghost" data-act="notifOn">🔔 Recevoir aussi les rappels en notification</button></div>` : ''}</section>`;
 }
-let weekMoneyOpen = false;
+let weekMoneyOpen = false, wmDays = [7,14,30].includes(+lsGet('cap3-wmd')) ? +lsGet('cap3-wmd') : 7;   // 7 jours, 2 semaines ou 1 mois
 function movedList(){ const t = TODAY(), L = Object.entries(cfg().moves || {}).filter(([k, v]) => v >= t).map(([k, v]) => { const [id, o] = k.split('|'), r = activeRec().find(x => x._id===id); return r ? { r, o, v } : null; }).filter(Boolean).sort((a, b) => a.v < b.v ? -1 : 1);
   return L.length ? `<div class="small muted" style="margin-top:6px">Déplacés : ${L.map(x => `<button class="mvlink" data-act="moveMv" data-d="${x.v}" data-rid="${esc(x.r._id)}" data-orig="${x.o}" data-acc="${x.r.account}">${esc(x.r.name)} ${dday(x.o).replace(/\.$/,'')} → ${dday(x.v).replace(/\.$/,'')}</button>`).join(' · ')}</div>` : ''; }
 // Déplacer un paiement à venir : un paiement récurrent seulement pour ce mois-ci (réglage Deplacements), un prévu en changeant sa date.
@@ -1218,7 +1219,7 @@ function saveMove(rid, orig, nd, pl){
 }
 function weekMoneyHtml(){
   const b = latestBal(); if (!b.date) return '';
-  const t = TODAY(), end = addDays(t, 6), pj = runProjection({ days: Math.max(1, diffDays(b.date, end)) }); if (!pj) return '';
+  const t = TODAY(), N = wmDays, end = addDays(t, N-1), pj = runProjection({ days: Math.max(1, diffDays(b.date, end)) }); if (!pj) return '';
   const rows = []; for (let d = t; d <= end; d = addDays(d, 1)){ const r = pj.rows.filter(x => x.date <= d).pop(); if (r) rows.push(Object.assign({}, r, { date:d, it: r.date===d ? r.it : [] })); }
   const lim = cfg().capone.limit || Infinity, n0 = v => Math.round(v).toLocaleString(LOC), nd = innerWidth < 420 ? 1 : 2, nk = v => Math.abs(v) >= 1000 ? (v/1000).toLocaleString(LOC, { minimumFractionDigits:nd, maximumFractionDigits:nd })+'k' : n0(v);
   const cell = (v, bad) => `<span class="num${bad ? ' neg' : ''}" title="${money(v)}">${nk(v)}</span>`;
@@ -1233,9 +1234,20 @@ function weekMoneyHtml(){
     return `<div class="small${neg ? ' negtxt' : ''}"><b>${r.date===t ? 'Auj.' : dday(r.date)}</b> · ${it.map(x => { const txt = esc(ACCL[x.acc]+' : '+x.l+' '+(x.a > 0 ? '+' : '−')+n0(Math.abs(x.a)));
       const can = x.a < 0 && (x.rid || x.planned), was = x.rid && x.orig!==r.date ? ` <i class="muted">(normalement le ${dday(x.orig).replace(/\.$/,'')})</i>` : '';
       return can ? `<button class="mvlink" data-act="moveMv" data-d="${r.date}" data-rid="${esc(x.rid||'')}" data-orig="${x.orig||''}" data-acc="${x.acc}">${txt}</button>${was}` : txt; }).join(' · ')}</div>`; }).join('');
-  let tip = ''; try { tip = overdraftAlerts().map(a => `<div class="small negtxt">${esc(a.label)} sous zéro ${a.now ? 'dès aujourd’hui' : 'le '+dday(a.date)} (plus bas ${money(a.low)})${a.from ? ` · un virement de ${money0(a.need)} de ${a.fromLabel} couvre la semaine` : ''}.</div>`).join(''); } catch(e){}
-  return `<section class="card" aria-label="7 prochains jours"><div class="row between"><h2>7 prochains jours</h2><span class="small muted">prévu depuis tes soldes du ${dday(b.date)}</span></div>
-    <div class="wkm">${head}${line('Desjardins', 'D', v => v < -0.005)}${line('WS', 'W', v => v < -0.005)}${line('Carte', 'C', v => v > lim)}</div>
+  // Au-delà de 7 jours : le premier passage sous zéro de chaque compte sur la période choisie
+  const longTip = () => [['D', ACCN.main || 'Desjardins'], ['W', 'WS chèque']].map(([k, lab]) => { const neg = rows.find(r => r[k] < -0.005); if (!neg) return '';
+    const low = rows.reduce((m, r) => r[k] < m[k] ? r : m, neg); return `<div class="small negtxt">${esc(lab)} sous zéro le ${dday(neg.date)} (plus bas ${money(low[k])} le ${dday(low.date).replace(/\.$/,'')}).</div>`; }).join('');
+  let tip = ''; if (N > 7) tip = longTip(); else try { tip = overdraftAlerts().map(a => `<div class="small negtxt">${esc(a.label)} sous zéro ${a.now ? 'dès aujourd’hui' : 'le '+dday(a.date)} (plus bas ${money(a.low)})${a.from ? ` · un virement de ${money0(a.need)} de ${a.fromLabel} couvre la semaine` : ''}.</div>`).join(''); } catch(e){}
+  // Grille par blocs de 7 jours (une ligne de dates + les 3 comptes), pour que 2 semaines ou 1 mois restent lisibles sur un téléphone
+  const all = rows, blocks = []; for (let i = 0; i < all.length; i += 7) blocks.push(all.slice(i, i + 7));
+  const pad = B => '<span></span>'.repeat(7 - B.length);
+  const grid = blocks.map(B => { const hd = `<span></span>${B.map(r => { const x = parseD(r.date), ev = evOn(r.date); return `<span class="dh${r.date===t ? ' now' : ''}"${ev.length ? ` title="${esc(ev.map(p => p.desc).join(', '))}"` : ''}>${r.date===t ? 'auj.' : DOW[x.getDay()]}<b>${x.getDate()}${ev.length ? '<i class="evdot"></i>' : ''}</b></span>`; }).join('')}${pad(B)}`;
+    const ln = (lab, k, bad) => `<span class="lab">${lab}</span>${B.map(r => cell(r[k], bad(r[k]))).join('')}${pad(B)}`;
+    return `<div class="wkm${blocks.length > 1 ? ' wkb' : ''}">${hd}${ln('Desjardins', 'D', v => v < -0.005)}${ln('WS', 'W', v => v < -0.005)}${ln('Carte', 'C', v => v > lim)}</div>`; }).join('');
+  const ttl = N===7 ? '7 prochains jours' : N===14 ? '2 prochaines semaines' : 'Prochain mois';
+  return `<section class="card" aria-label="7 prochains jours"><div class="row between"><h2>${ttl}</h2><span class="small muted">prévu depuis tes soldes du ${dday(b.date)}</span></div>
+    <div class="zseg wmseg" role="group" aria-label="Période">${[[7,'7 jours'],[14,'2 semaines'],[30,'1 mois']].map(([v, l]) => `<button data-act="wmDays" data-v="${v}" aria-pressed="${N===v}">${l}</button>`).join('')}</div>
+    ${grid}
     ${tip}${evList}<details${weekMoneyOpen ? ' open' : ''} data-mvbox><summary class="small">Mouvements prévus (sans les dépenses du jour)</summary>${moves ? '<div class="small muted">Touche un paiement pour le déplacer à une autre date.</div>'+moves : '<div class="small muted">Aucun.</div>'}${movedList()}</details></section>`;
 }
 const SESS_MAX = 5, SESS_L = 'ABCDE';   // jusqu'à 5 séances dans la rotation (A à E)
@@ -4045,6 +4057,7 @@ document.getElementById('view').addEventListener('click', e => {
   else if (a==='saveBody') saveBody();
   else if (a==='rival') toggleRival(b.dataset.v);
   else if (a==='editProg') openProgEditor(b.dataset.v);
+  else if (a==='wmDays'){ wmDays = +b.dataset.v; lsSet('cap3-wmd', wmDays); render(); }
   else if (a==='moveMv'){ weekMoneyOpen = true; openMove(b.dataset.d, b.dataset.rid || null, b.dataset.orig || null, b.dataset.acc); }
   else if (a==='homeSetup') openHomeSetup(dayCursor||TODAY());
   else if (a==='month') openMonth();
