@@ -331,6 +331,9 @@ nav.tabs a.main[aria-current="page"] svg{outline:none;box-shadow:0 0 0 3px var(-
 .acttiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0}
 .acttile{display:grid;gap:2px;text-align:left;padding:10px 12px;border-radius:14px;border:1px solid var(--line);background:var(--surface);min-height:62px;white-space:normal;line-height:1.25;font-weight:400;color:var(--ink)}
 .acttiles > .acttile:last-child:nth-child(odd){grid-column:1/-1;min-height:48px}
+.fitlvl{display:grid;gap:4px;padding:10px 12px;margin:6px 0 10px;border-radius:12px;background:var(--accent-soft)}
+.fitlist{display:grid;gap:4px;margin:8px 0}.fitlist > div{display:grid;gap:1px;padding:6px 10px;border-radius:10px;border:1px solid var(--line)}.fitlist > div.on{border-color:var(--accent);background:var(--accent-soft)}.fitlist span{color:var(--muted)}
+.fithist{display:grid;gap:2px;margin-top:8px}.fithist > div{display:grid;grid-template-columns:70px 1fr auto;gap:8px}.fithist b.up{color:var(--good)}.fithist b.down{color:var(--bad)}
 .acttile b{font-size:15px}.acttile span{font-size:12.5px;color:var(--muted)}
 .acttile[aria-pressed="true"]{border-color:var(--good);background:var(--good-soft)}.acttile[aria-pressed="true"] b{color:var(--good)}
 .obpts{margin:0;padding-left:20px;display:grid;gap:8px}.obpts li{line-height:1.4}
@@ -2319,8 +2322,10 @@ function viewJour(){
         ${PROF.club ? tile('train', 'club', club, 'Club', 'pratique ou tournoi') : ''}</div>`; })()}
     ${detailed.length ? `<div class="muted small">${detailed.map(w => esc(summarizeWorkout(w))).join(' · ')}</div>` : ''}
     ${club ? `<div class="muted small">${S.club.filter(x => x.date===d).map(x => x.type==='Tournoi' ? 'Tournoi : '+(x.won||0)+' V · '+(x.lost||0)+' D'+(x.place?' · '+(x.place===1?'1re':x.place+'e')+' place':'') : 'Club : '+x.matches+' matchs'+(x.level?' · à ton niveau : '+esc(x.level):'')).join(' · ')}</div>` : ''}
-    ${!gym && !home && !rest && P ? `<div class="small">Suggestion : ${co.mode==='recup' ? 'récupération (nage douce ou repos)' : 'séance '+co.kind+' — '+esc(P.sessions[co.kind].name)}${co.why[0] ? '. '+esc(co.why[0]) : ''} <a href="#entrainement">Voir dans Corps</a></div>` : ''}
-    ${!car && !rest && !co.cardioRecent && diffDays(cfg().trainingStart, d) >= 3 ? `<div class="muted small">${esc(co.cardioTip)}</div>` : ''}
+    ${d===t && P ? (() => { const W = weekPlan(), td = W && W.days.find(x => x.today), pl = td && td.plan, L = W && W.fit.cur.L; if (!pl) return '';
+      const head = `<b>Au programme</b> <span class="muted">(niveau ${L.n} · ${esc(L.name)})</span> : `;
+      const body = pl.k==='gym' || pl.k==='home' ? esc(pl.txt)+(pl.extra ? ' '+esc(pl.extra) : '')+(co.why[0] ? '. '+esc(co.why[0]) : '.') : pl.k==='rep' ? 'repos.' : esc(pl.txt)+'.';
+      return `<div class="small">${head}${body} <a href="#entrainement">Voir la semaine</a></div>`; })() : ''}
     <h3>Poids</h3>
     <div class="row">${inp('jPw', bw ? f(bw.weight) : '', `class="sm" style="width:110px" placeholder="${lastW.weight ? f(lastW.weight) : 'poids'}" aria-label="Poids en lb"`)} lb <span class="small muted">${bw ? 'pesée faite ✓' : 'facultatif · 1 fois par semaine'}</span></div>
     <details><summary class="small">% gras, masse musculaire (Renpho)</summary><div class="grid3" style="margin-top:8px"><label class="f" for="jBf">% gras${inp('jBf', bw && bw.bf!=null ? f(bw.bf) : '')}</label><label class="f" for="jMu">Muscle (lb)${inp('jMu', bw && bw.muscle!=null ? f(bw.muscle) : '')}</label><label class="f" for="jVi">Viscéral${inp('jVi', bw && bw.visceral!=null ? f(bw.visceral) : '')}</label></div></details>
@@ -2459,6 +2464,7 @@ function coach(d, home){
   if (pain('coude') || pain('poignet')){ adj.skip.push(AW_EX); why.push('Coude ou poignet signalé cette semaine : pas de straps, de cupping ni de table cette fois.'); }
   if (pain('paule')){ adj.skip.push(PRESS_EX); adj.factorBy.push([/bench/i, 0.8]); why.push('Épaule signalée : pas de développé épaules ni de dips, bench −20 %.'); }
   if (pain('dos')){ adj.skip.push(BACK_EX); adj.factorBy.push([/squat/i, 0.8]); why.push('Dos signalé : pas de Romanian, squat −20 %.'); }
+  { const FC = fitWeeks().cur; if (FC && FC.L.deload){ adj.setDelta = Math.min(adj.setDelta, -1); why.push('Semaine d’allègement : une série de moins partout.'); } else if (FC && FC.L.n===1 && gap!=null && gap < 10) why.push('Semaine de reprise : garde de la marge, aucune série à fond.'); }
   const footPain = pain('pied');
   const cardioRecent = past.some(w => isCardio(w) && w.date >= addDays(d,-2));
   const mcWeek = past.some(w => isMC(w) && w.date >= addDays(d,-6));
@@ -2468,57 +2474,126 @@ function coach(d, home){
   return { kind: nextSessionKind(), mode, gap, last, feel, pains, adj, why, cardioTip, footPain, mcWeek, cardioRecent };
 }
 
+// ---- Programme de remise en forme : un niveau par semaine (lundi → dimanche) qui suit ce que tu fais vraiment ----
+// Chaque semaine a ses cibles (gym, maison, cardio). Fin de semaine : 80 % et plus = niveau suivant, 50 à 79 % = on refait le niveau,
+// moins de 50 % = un niveau plus bas, 10 jours sans force = retour au niveau 1. Le club compte pour une demi-séance de force.
+// Après le niveau 3, le cycle est 3 → 4 → 4 → 5 (allègement) → 3 : on monte, on pousse deux semaines, on récupère, on recommence.
+const FIT_LEVELS = [
+  { n:1, name:'Reprise', gym:1, home:1, car:2, min:'20 min', note:'Le corps se réhabitue : charges légères, technique propre, aucune séance à fond.' },
+  { n:2, name:'Rythme', gym:2, home:1, car:3, min:'20 à 25 min', note:'Le rythme s’installe : trois séances de force et du cardio un jour sur deux.' },
+  { n:3, name:'Construction', gym:3, home:1, car:3, min:'25 à 30 min', note:'Programme complet : la rotation du gym tourne au complet et les charges montent.' },
+  { n:4, name:'Charge', gym:3, home:2, car:4, min:'30 min', note:'Semaine la plus chargée : on la fait deux fois avant d’alléger.' },
+  { n:5, name:'Allègement', gym:2, home:1, car:3, min:'20 à 25 min', note:'Une série de moins partout : le corps récupère et absorbe le travail des semaines de charge.', deload:true } ];
+const fitL = n => FIT_LEVELS[Math.max(1, Math.min(5, n)) - 1];
+// Ce que tu as fait pendant une semaine (ou jusqu'à upto) : gym (séances libres incluses), maison, jours de cardio, soirs de club.
+function fitDone(ws, upto){
+  const we = addDays(ws, 6), end = upto && upto < we ? upto : we, W = S.workouts.filter(w => w.date >= ws && w.date <= end), days = new Set(), carDays = {};
+  W.forEach(w => { const m = cardioMin(w); if (m > 0) carDays[w.date] = (carDays[w.date]||0) + m; });
+  return { gym: W.filter(isGym).length, home: W.filter(isHome).length, car: Object.values(carDays).filter(m => m >= 10).length,
+    club: Array.from(new Set((S.club||[]).filter(x => x.date >= ws && x.date <= end).map(x => x.date))).length };
+}
+function fitScore(L, D){ const force = Math.min(1, (D.gym + D.home + D.club*0.5) / (L.gym + L.home)), car = Math.min(1, D.car / L.car); return 0.7*force + 0.3*car; }
+function fitNext(st, score){   // st = { n, n4 } : niveau et semaines de charge réussies d'affilée
+  const n = st.n;
+  if (score >= 0.8){ if (n < 4) return { n: n+1, n4:0 }; if (n===4) return st.n4 + 1 >= 2 ? { n:5, n4:0 } : { n:4, n4: st.n4 + 1 }; return { n:3, n4:0 }; }
+  if (score >= 0.5) return n===5 ? { n:3, n4:0 } : { n, n4: st.n4 };
+  return { n: n===5 ? 3 : Math.max(1, n-1), n4:0 };
+}
+// Rejoue toutes tes semaines depuis le début de l'entraînement : le niveau ne se règle pas à la main, il découle de ce que tu as fait.
+function fitWeeks(){
+  const t = TODAY(), cw = wkStart(t), str = S.workouts.filter(isStrength).map(w => w.date).sort();
+  const ts = cfg().trainingStart, first = wkStart(str.find(v => !ts || v >= ts) || ts || t);   // la première semaine est celle de ta première séance
+  const lastStrBefore = d => { let x = null; for (const v of str){ if (v < d) x = v; else break; } return x; };
+  const out = []; let st = { n:1, n4:0 };
+  for (let ws = first; ws <= cw; ws = addDays(ws, 7)){
+    const ls = lastStrBefore(ws);
+    if (ls && diffDays(ls, ws) >= 10) st = { n:1, n4:0 };   // 10 jours ou plus sans force : on reprend au début
+    const L = fitL(st.n), D = fitDone(ws, ws===cw ? t : null), sc = fitScore(L, D);
+    out.push({ ws, L, D, score: sc, cur: ws===cw, reset: !!(ls && diffDays(ls, ws) >= 10) });
+    if (ws < cw) st = fitNext(st, sc);
+  }
+  // Semaine en cours : si tu n'as rien fait en force depuis 10 jours, elle redevient une semaine de reprise tout de suite.
+  const cur = out[out.length-1], ls = lastStrBefore(addDays(t, 1));
+  if (cur && cur.L.n > 1 && (!ls || diffDays(ls, t) >= 10) && !(cur.D.gym + cur.D.home)){ cur.L = fitL(1); cur.score = fitScore(cur.L, cur.D); cur.reset = true; st = { n:1, n4:0 }; }
+  return { weeks: out, cur, state: st };
+}
+// Jour de club habituel : le jour de la semaine où tu y vas le plus souvent depuis 8 semaines (si au moins 3 fois).
+function clubWeekday(){ const t = TODAY(), c = {}; (S.club||[]).filter(x => x.date > addDays(t, -56)).forEach(x => { const k = parseD(x.date).getDay(); c[k] = (c[k]||0) + 1; });
+  const best = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; return best && best[1] >= 3 ? +best[0] : null; }
+
 // ---- 7 jours glissants : 2 jours passés, aujourd'hui, 4 jours à venir (la fenêtre avance d'un jour chaque jour) ----
-// Le plan part de ce que tu as vraiment fait et se recalcule à chaque ouverture.
-// Règles : au plus WEEK_TARGET séances de force sur 7 jours glissants (2 la première semaine après 10 jours ou plus sans force),
-// au moins un jour de pause entre deux, jamais trois jours de force de suite, rotation A → B → C où tu l'as laissée.
-// Les jours sans force : cardio suggéré si le dernier date de 2 jours ou plus, sinon repos.
+// Le plan suit le niveau de la semaine : il place ce qui reste à faire (gym, maison, cardio) dans les jours qui restent,
+// sans gym deux jours de suite, sans trois jours de force de suite, rien d'autre le soir de club et pas de séance maison la veille.
 let WEEK_TARGET = 3; const WIN_PAST = 2, WIN_NEXT = 4;
 function weekPlan(){
   const P = S.program; if (!P) return null;
-  const t = TODAY(), ws = addDays(t, -WIN_PAST), we = addDays(t, WIN_NEXT), rot = P.rotation, co = coach(t);
+  const t = TODAY(), ws = addDays(t, -WIN_PAST), we = addDays(t, WIN_NEXT), co = coach(t), FW = fitWeeks();
   const on = d => S.workouts.filter(w => w.date===d);
-  const real = Array.from(new Set(S.workouts.filter(isStrength).map(w => w.date))).sort();
-  const str = new Set(real);                       // jours de force, faits puis prévus
-  let ret = null;                                  // dernier retour après 10 jours ou plus sans force
-  real.forEach((d, i) => { if (i===0 || diffDays(real[i-1], d) >= 10) ret = d; });
-  const lastBefore = d => { let x = null; str.forEach(v => { if (v < d && (!x || v > x)) x = v; }); return x; };
-  const countPrev = d => { let n = 0; str.forEach(v => { if (v >= addDays(d,-6) && v < d) n++; }); return n; };
+  const gymDays = new Set(S.workouts.filter(isGym).map(w => w.date)), strDays = new Set(S.workouts.filter(isStrength).map(w => w.date));
+  const cwd = clubWeekday(), clubOn = d => isClubDay(d) || (d > t && cwd!=null && parseD(d).getDay()===cwd);
   let lastCar = (S.workouts.filter(w => isCardio(w) && w.date < ws).pop() || {}).date || null;
-  let next = nextSessionKind(), first = true, mcPlanned = false;
+  let next = nextSessionKind(), nextH = nextHomeKind(), mcPlanned = false;
+  // Ce qui reste à placer, semaine par semaine (la semaine prochaine suppose que tu fais ce qui est prévu cette semaine)
+  const segs = {}, seg = d => { const k = wkStart(d); if (segs[k]) return segs[k];
+    let L = FW.cur.L; if (k > FW.cur.ws){ L = fitL(fitNext(FW.state, 1).n); }
+    const D = k===FW.cur.ws ? Object.assign({}, FW.cur.D) : { gym:0, home:0, car:0, club:0 };
+    const homeT = P.home.length ? L.home : 0, gymT = L.gym + (P.home.length ? 0 : Math.min(1, L.home));
+    return segs[k] = { L, rem:{ gym: Math.max(0, gymT - D.gym), home: Math.max(0, homeT - D.home), car: Math.max(0, L.car - D.car) } }; };
   const days = [];
   for (let d = ws; d <= we; d = addDays(d, 1)){
     const wk = on(d), sw = wk.filter(isStrength), car = wk.reduce((a,w) => a + cardioMin(w), 0), club = isClubDay(d), rest = wk.some(w => w.kind==='repos');
     const day = { date:d, today: d===t, past: d < t, done:[], plan:null };
-    sw.forEach(w => day.done.push({ k:'gym', txt:(w.kind==='libre' ? 'Séance libre' : 'Séance '+w.kind)+' · '+setsOf(w)+' séries' }));
+    sw.forEach(w => day.done.push({ k: isHome(w) ? 'home' : 'gym', txt:(w.kind==='libre' ? 'Séance libre' : isHome(w) ? 'Maison '+w.kind : 'Séance '+w.kind)+' · '+setsOf(w)+' séries' }));
     if (car) day.done.push({ k:'car', txt:'Cardio '+fnum(car, 0)+' min' });
     if (club) day.done.push({ k:'club', txt:'Club' });
-    if (rest && !sw.length && !car && !club) day.done.push({ k:'rep', txt:'Repos' });
     if (car) lastCar = d;
-    if (d >= t && !sw.length && !rest){
-      const last = lastBefore(d), gap = last ? diffDays(last, d) : 99;
-      if (first && gap >= 10) ret = d;
-      const target = ret && diffDays(ret, d) <= 6 ? Math.min(2, WEEK_TARGET) : WEEK_TARGET;
-      const twoBefore = str.has(addDays(d,-1)) && str.has(addDays(d,-2));
-      const recupToday = d===t && co.mode==='recup';
-      if (countPrev(d) < target && gap >= 2 && !twoBefore && !recupToday){
-        const note = !first ? '' : !last ? 'première séance : on commence léger' : gap >= 10 ? 'reprise douce : charges −10 %, une série de moins' : gap >= 5 ? 'mêmes charges que la dernière fois' : '';
+    if (d >= t && !sw.length && !car && !club){
+      const G = seg(d), L = G.L, rem = G.rem, left = diffDays(d, addDays(wkStart(d), 6)) + 1;
+      const y1 = addDays(d,-1), y2 = addDays(d,-2), twoBefore = strDays.has(y1) && strDays.has(y2);
+      const recupToday = d===t && co.mode==='recup', strLeft = rem.gym + rem.home, tight = strLeft*2 > left;
+      const okStr = !twoBefore && !recupToday && (!strDays.has(y1) || tight);
+      if (clubOn(d)){ day.plan = { k:'club', txt:'Club (ton soir habituel) : rien d’autre ce jour-là' }; }
+      else if (rem.gym > 0 && okStr && !gymDays.has(y1)){
         const pv = buildSession(next, t);
-        const ex = pv.exercises.map(x => x.kind==='cardio' ? esc(x.type||x.name)+' '+(x.min||20)+' min'
-          : esc(x.name)+' '+x.sets.length+'×'+esc(x.target||'')+(x.kind==='reps' && x.sets[0] && x.sets[0].w ? ' @'+x.sets[0].w : ''));
-        day.plan = { k:'gym', kind:next, txt:'Séance '+next+' — '+P.sessions[next].name, note, ex, full: d===t ? pv.exercises : null, back: target < WEEK_TARGET };
-        str.add(d); next = rot[(rot.indexOf(next)+1) % rot.length]; first = false;
-      } else if (!car && (!lastCar || diffDays(lastCar, d) >= 2)){
-        // Consignes : pied signalé = nage seulement ; corde sur surface souple ; mountain climbers une fois par semaine au maximum.
-        const opts = PROF_K!=='aw' ? ['marche rapide', 'vélo', 'nage', 'elliptique'] : co.footPain ? ['nage', 'elliptique en douceur'] : ['nage', 'elliptique', 'vélo', 'corde sur surface souple'].concat(co.mcWeek || mcPlanned ? [] : ['mountain climbers']);
-        day.plan = { k:'car', txt:'Cardio 20 à 30 min : '+opts.join(', ')+(co.footPain ? ' (pied signalé)' : '') };
-        if (!co.footPain && !co.mcWeek) mcPlanned = true; lastCar = d;
-      } else if (!wk.length && !club) day.plan = { k:'rep', txt:'Repos' };
+        day.plan = { k:'gym', kind:next, txt:'Gym — séance '+next+' · '+P.sessions[next].name, ex: pv.exercises.map(x => x.kind==='cardio' ? esc(x.type||x.name)+' '+(x.min||20)+' min' : esc(x.name)+' '+x.sets.length+'×'+esc(x.target||'')+(x.kind==='reps' && x.sets[0] && x.sets[0].w ? ' @'+x.sets[0].w : '')), full: d===t ? pv.exercises : null };
+        rem.gym--; gymDays.add(d); strDays.add(d); next = P.rotation[(P.rotation.indexOf(next)+1) % P.rotation.length];
+      } else if (rem.home > 0 && nextH && okStr && !(nextH==='M1' && clubOn(addDays(d,1)))){
+        const pv = buildSession(nextH, t);
+        day.plan = { k:'home', kind:nextH, txt:'Maison — séance '+nextH+' · '+P.sessions[nextH].name.replace(/^Maison : /,''), ex: pv.exercises.map(x => esc(x.name)+' '+x.sets.length+'×'+esc(x.target||'')), full: d===t ? pv.exercises : null };
+        rem.home--; strDays.add(d); nextH = P.home[(P.home.indexOf(nextH)+1) % P.home.length];
+      }
+      if (!day.plan || day.plan.k!=='club'){
+        // Cardio : un jour sans force, ou en plus d'une séance quand il reste plus de cardio que de jours
+        const free = !day.plan, need = rem.car > 0 && (free || rem.car >= left);
+        if (need){
+          const opts = PROF_K!=='aw' ? ['marche rapide', 'vélo', 'nage', 'elliptique'] : co.footPain ? ['nage', 'elliptique en douceur'] : ['nage', 'elliptique', 'vélo', 'corde sur surface souple'].concat(co.mcWeek || mcPlanned ? [] : ['mountain climbers']);
+          const txt = 'Cardio '+L.min+' : '+opts.join(', ')+(co.footPain ? ' (pied signalé)' : '');
+          if (free) day.plan = { k:'car', txt }; else day.plan.extra = '+ cardio '+L.min;
+          if (!co.footPain && !co.mcWeek) mcPlanned = true; rem.car--; lastCar = d;
+        }
+      }
+      if (!day.plan && !wk.length) day.plan = { k:'rep', txt:'Repos' };
     }
     days.push(day);
   }
-  const last7 = real.filter(v => v > addDays(t,-7) && v <= t).length;
-  return { days, last7, start: ws, end: we, co, next: nextSessionKind(), back: !!(ret && diffDays(ret, t) <= 6 && diffDays(ret, t) >= -WIN_NEXT) };
+  const last7 = S.workouts.filter(isStrength).map(w => w.date).filter((v, i, a) => a.indexOf(v)===i && v > addDays(t,-7) && v <= t).length;
+  return { days, last7, start: ws, end: we, co, next: nextSessionKind(), fit: FW, cwd };
+}
+function fitHeadHtml(W){
+  const C = W.fit.cur, L = C.L, D = C.D, P = S.program, homeT = P.home.length ? L.home : 0, gymT = L.gym + (P.home.length ? 0 : Math.min(1, L.home)), pct = Math.round(C.score*100);
+  const chip = (lab, a, b) => b ? `<span class="pill ${a >= b ? 'ok' : 'open'}">${a >= b ? '✓ ' : ''}${lab} ${a}/${b}</span>` : '';
+  const nx = fitNext(W.fit.state, C.score), nxt = nx.n===L.n ? 'on refait ce niveau' : nx.n > L.n ? 'niveau '+nx.n+' · '+fitL(nx.n).name : 'retour au niveau '+nx.n;
+  return `<div class="fitlvl"><div class="row between"><b>Niveau ${L.n} · ${esc(L.name)}</b><span class="small muted">semaine du ${dday(C.ws)}</span></div>
+    <div class="small muted">${esc(L.note)}${C.reset ? ' Plus de 10 jours sans force : on repart en reprise.' : ''}</div>
+    <div class="row" style="gap:6px">${chip('Gym', D.gym, gymT)}${chip('Maison', D.home, homeT)}${chip('Cardio', D.car, L.car)}${D.club ? `<span class="pill ok">Club ×${D.club}</span>` : ''}</div>
+    <div class="small">Semaine faite à <b>${pct} %</b> · si elle finissait là : ${esc(nxt)}. <span class="muted">80 % = niveau suivant.</span></div></div>`;
+}
+function fitProgHtml(W){
+  const C = W.fit.cur, hist = W.fit.weeks.slice(0, -1).slice(-6).reverse();
+  return `<details class="small"><summary>Le programme sur plusieurs semaines</summary>
+    <div class="fitlist">${FIT_LEVELS.map(L => `<div class="${L.n===C.L.n ? 'on' : ''}"><b>${L.n} · ${esc(L.name)}</b><span>${L.gym} gym · ${L.home} maison · ${L.car} cardio de ${L.min}${L.deload ? ' · une série de moins' : ''}</span></div>`).join('')}</div>
+    <div class="muted">Tu commences au niveau 1, puis 1 → 2 → 3 → 4 → 4 → 5 → 3… à chaque semaine faite à 80 % ou plus. Entre 50 et 79 %, on refait le niveau ; sous 50 %, on recule d’un niveau ; après 10 jours sans force, on repart au niveau 1. Le club compte pour une demi-séance de force.</div>
+    ${hist.length ? `<div class="fithist">${hist.map(w => `<div><span>${dday(w.ws).replace(/\.$/,'')}</span><span>Niv. ${w.L.n} · ${esc(w.L.name)}</span><b class="${w.score >= 0.8 ? 'up' : w.score < 0.5 ? 'down' : ''}">${Math.round(w.score*100)} %</b></div>`).join('')}</div>` : ''}</details>`;
 }
 function weekCardHtml(){
   const W = weekPlan(); if (!W) return '';
@@ -2527,16 +2602,17 @@ function weekCardHtml(){
     (S.allPlanned||[]).filter(p => p.evt && p.date===d.date).forEach(p => items.push(`<div class="small"><b>◆ ${esc(p.desc)}</b>${p.time ? ' · '+hh(p.time) : ''}</div>`));
     d.done.forEach(x => items.push(`<span class="pill ok">✓ ${esc(x.txt)}</span>`));
     if (d.plan){
-      if (d.plan.k==='gym' && d.today && d.plan.full) items.push(`<span class="pill plan">Prévu · ${esc(d.plan.txt)}</span>
+      if ((d.plan.k==='gym' || d.plan.k==='home') && d.today && d.plan.full) items.push(`<span class="pill plan">Au programme · ${esc(d.plan.txt)}</span>${d.plan.extra ? ` <span class="pill na">${esc(d.plan.extra)}</span>` : ''}
         <div class="why">${(W.co.why.length ? W.co.why : ['Rien de spécial : on suit la progression normale.']).map(x => `<div class="small">• ${esc(x)}</div>`).join('')}</div>
         <div class="exfull">${d.plan.full.map(x => `<div><b>${esc(x.name)}</b> <span class="small">${x.kind==='cardio' ? (x.min||20)+' min' : x.sets.length+' × '+esc(x.target)}${x.kind==='reps' && x.sets[0] && x.sets[0].w ? ' · <b>'+x.sets[0].w+' lb</b>' : ''}</span>${x.hint ? `<div class="muted small">${esc(x.hint)}</div>` : ''}</div>`).join('')}</div>
         <div><button class="primary" data-act="startSession" data-kind="${d.plan.kind}" style="min-height:40px;padding:8px 14px">Commencer la séance ${d.plan.kind}</button></div>`);
-      else if (d.plan.k==='gym') items.push(`<span class="pill plan">Prévu · ${esc(d.plan.txt)}</span>${d.plan.note ? `<div class="small muted">${esc(d.plan.note)}</div>` : ''}<div class="exl">${d.plan.ex.join(' · ')}</div>`);
+      else if (d.plan.k==='gym' || d.plan.k==='home') items.push(`<span class="pill plan">Prévu · ${esc(d.plan.txt)}</span>${d.plan.extra ? ` <span class="pill na">${esc(d.plan.extra)}</span>` : ''}<div class="exl">${d.plan.ex.join(' · ')}</div>`);
+      else if (d.plan.k==='club') items.push(`<span class="pill na">${esc(d.plan.txt)}</span>`);
       else if (d.plan.k==='car') items.push(`<span class="pill na">Suggestion · ${esc(d.plan.txt)}</span>`);
       else items.push(`<span class="small muted">Repos</span>`);
     }
     // Aujourd'hui sans séance de force prévue ni faite : les raisons (récupération, club…) et la possibilité de la faire quand même
-    if (d.today && !(d.plan && d.plan.k==='gym') && !d.done.some(x => x.k==='gym')){
+    if (d.today && !(d.plan && (d.plan.k==='gym' || d.plan.k==='home')) && !d.done.some(x => x.k==='gym' || x.k==='home')){
       if (W.co.why.length) items.push(`<div class="why">${W.co.why.map(x => `<div class="small">• ${esc(x)}</div>`).join('')}</div>`);
       items.push(`<div><button class="ghost" data-act="startSession" data-kind="${W.next}">Faire quand même la séance ${W.next}</button></div>`);
     }
@@ -2544,9 +2620,10 @@ function weekCardHtml(){
     return `<div class="wkrow${d.today ? ' today' : ''}${d.past ? ' past' : ''}"><div class="wd"><b>${d.today ? 'auj.' : wd}</b><span>${dt.getDate()}</span><i>${dt.toLocaleDateString(LOC,{month:'short'})}</i></div><div class="wi">${items.join(' ')}</div></div>`;
   }).join('');
   return `<section class="card" aria-label="7 jours"><div class="row between"><h2>7 jours</h2><span class="small muted">du ${dday(W.start)} au ${dday(W.end)}</span></div>
-    <div class="small"><b>${W.last7}</b> séance${W.last7 > 1 ? 's' : ''} de force ces 7 derniers jours · objectif ${W.back ? '2 (première semaine)' : WEEK_TARGET}</div>
+    ${fitHeadHtml(W)}
     <div class="wk">${rows}</div>
-    <details class="small muted"><summary>Comment le plan est fait</summary>La fenêtre montre les 2 derniers jours, aujourd’hui et les 4 prochains, et avance d’un jour chaque jour. Le plan part de ce que tu as vraiment fait et se recalcule à chaque séance notée : au plus ${WEEK_TARGET} séances de force sur 7 jours (2 la première semaine après 10 jours ou plus sans force), au moins un jour de pause entre deux, jamais trois jours de suite, et la rotation ${S.program.rotation.join(' → ')} reprend où tu l’as laissée. Les jours sans force, il suggère du cardio si le dernier date de 2 jours ou plus : nage, vélo ou corde sur surface souple, mountain climbers une fois par semaine au maximum, et nage seulement si tu as signalé une douleur au pied. Le cardio se note dans Jour → Cardio, en minutes. Les exercices et charges affichés sont ceux qu’on te proposerait aujourd’hui ; ils se recalculent au moment de commencer la séance (mêmes charges après 5 jours sans force, reprise douce après 10 jours, +5 lb là où tu as atteint le haut de la fourchette).</details></section>`;
+    ${fitProgHtml(W)}
+    <details class="small muted"><summary>Comment le plan est fait</summary>La fenêtre montre les 2 derniers jours, aujourd’hui et les 4 prochains. Chaque semaine (lundi → dimanche) a un niveau avec ses cibles ; le plan place ce qui reste à faire dans les jours qui restent : pas de gym deux jours de suite, jamais trois jours de force de suite, un jour de pause entre deux séances quand la semaine le permet, rien d’autre le soir de club (${W.cwd!=null ? 'ton soir habituel : le '+['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'][W.cwd] : 'pas encore de soir habituel'}) et pas de séance maison M1 (poignet) la veille. S’il reste plus de cardio que de jours, il s’ajoute à une séance de force. Une séance libre compte comme une séance de gym. Les exercices et charges affichés se recalculent au moment de commencer (mêmes charges après 5 jours sans force, reprise douce après 10 jours, +5 lb là où tu as atteint le haut de la fourchette, une série de moins en semaine d’allègement).</details></section>`;
 }
 
 // ---- Entraînement ----
