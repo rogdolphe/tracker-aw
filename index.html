@@ -495,10 +495,21 @@ function nextDom(s, dom) {
 const flexKey = (r, s) => r._id + '|' + s.slice(0, 7);
 function flexDeadline(r, s){ const d = parseD(s); return s.slice(0, 8) + String(Math.min(r.until, dim(d.getFullYear(), d.getMonth()))).padStart(2, '0'); }
 function flexStart(r, s){ const d = parseD(s); return s.slice(0, 8) + String(Math.min(r.day, dim(d.getFullYear(), d.getMonth()))).padStart(2, '0'); }
+// Virement automatique vers WS : à chaque paye, juste ce qu'il faut pour les paiements qui sortent de WS d'ici la paye suivante
+// (moins ce qui y est déjà). Pas d'accumulation : WS revient près de zéro avant chaque paye.
+function wsAuto(cfg, rec, s, W, extra){
+  const np = nextPayAfter(cfg, s) || addDays(s, 14); let need = 0;
+  for (let x = addDays(s, 1); x < np; x = addDays(x, 1)){
+    rec.forEach(r => { if (r.account !== 'wsc') return; if (r.until && r.until > r.day){ if (r.active && x === flexStart(r, x)) need += r.amount; } else if (recDue(cfg, r, x)) need += r.amount; });
+    const e = extra ? extra[x] : null; if (e && e.wsc) need -= e.wsc;
+  }
+  return Math.max(0, Math.ceil(need - W));
+}
+const wsFixed = (cfg, s) => cfg.wsTransfer && !cfg.wsTransfer.auto && cfg.wsTransfer.amount && parseD(s).getDate() === cfg.wsTransfer.day;
 function desjOut(cfg, rec, s) {
   let t = 0;
   rec.forEach(r => { if (r.account === 'desj' && !r.until && recDue(cfg, r, s)) t += r.amount; });
-  if (cfg.wsTransfer && cfg.wsTransfer.amount && parseD(s).getDate() === cfg.wsTransfer.day) t += cfg.wsTransfer.amount;
+  if (wsFixed(cfg, s)) t += cfg.wsTransfer.amount;
   if (cfg.spendAccount !== 'capone') t += budgetFor(cfg, s);
   return t;
 }
@@ -539,8 +550,11 @@ function project(cfgIn, rec, start, opt) {
       else if (r.account === 'capone') C += r.amount;
       ev.push(r.name); itm.push({ l:r.name, a:-r.amount, acc:r.account, rid:r._id, orig:due });
     });
-    if (cfg.wsTransfer && cfg.wsTransfer.amount && parseD(s).getDate() === cfg.wsTransfer.day) {
+    if (wsFixed(cfg, s)) {
       D -= cfg.wsTransfer.amount; W += cfg.wsTransfer.amount; ev.push('Virement → WS'); itm.push({ l:'Virement Desjardins → WS', a:-cfg.wsTransfer.amount, acc:'desj', move:true });
+    } else if (pay && cfg.wsTransfer && cfg.wsTransfer.auto) {
+      const amt = wsAuto(cfg, rec, s, W, opt.extra);
+      if (amt > 0){ D -= amt; W += amt; ev.push('Virement → WS'); itm.push({ l:'Virement Desjardins → WS (paiements WS jusqu’à la prochaine paye)', a:-amt, acc:'desj', move:true }); }
     }
     const sp = (opt.actual && opt.actual[s] != null) ? opt.actual[s] : budgetFor(cfg, s);
     if (cfg.spendAccount === 'capone') C += sp; else D -= sp;
@@ -675,7 +689,7 @@ function parseRaw(R){
   const pf = String(reg['PayeFreq']||'14');
   S.cfg = R.reglages.length ? { payAmount:+g('Paye')||0, payAnchor:g('PayeRef')||TODAY(), payEvery: pf==='7' ? 7 : 14, payMode: pf==='mensuel' ? 'm' : pf==='bimensuel' ? 'sm' : null,
     budget:{ sat:+g('BudgetSam')||0, wed:+g('BudgetMer')||0, other:+g('BudgetAutre')||0 }, spendAccount:'desj',
-    wsTransfer:{ amount:+g('VirMontant')||0, day:+g('VirJour')||1 },
+    wsTransfer:{ amount:+g('VirMontant')||0, day:+g('VirJour')||1, auto: g('VirMode')!=='fixe' },
     capone:{ apr:+g('Taux')||0, limit:+g('Limite')||0, stmtDay:+g('JourReleve')||15, dueDay:+g('JourEcheance')||11, minPct:0.05, strategy: g('Strategie')==='Montant fixe' ? 'fixed' : 'max', fixed:+g('MontantFixe')||0 },
     buffer:+g('Coussin')||0, blockAnchor:g('DebutBlocs')||TODAY(), trainingStart:g('DebutMuscu')||TODAY(),
     smoke:{ startTarget: nv(g('FumeeDepart')) }, goalWeight: nv(g('PoidsVise')), carteZero: g('CarteZeroVisee') ? String(g('CarteZeroVisee')).slice(0,10) : null,
@@ -1136,7 +1150,8 @@ function moneyDueSoon(t){
     else {   // soldes déjà entrés pour ce jour : on se fie au calendrier
       if (isPayDay(c, d)) out.push({ date:d, l:'Paye', a:c.payAmount, acc:'desj' });
       activeRec().filter(r => !(r.until && r.until > r.day) && recDue(c, r, d)).forEach(r => out.push({ date:d, l:r.name, a:-r.amount, acc:r.account }));
-      if (c.wsTransfer && c.wsTransfer.amount && parseD(d).getDate() === c.wsTransfer.day) out.push({ date:d, l:'Virement Desjardins → WS', a:-c.wsTransfer.amount, acc:'desj', todo:true });
+      if (wsFixed(c, d)) out.push({ date:d, l:'Virement Desjardins → WS', a:-c.wsTransfer.amount, acc:'desj', todo:true });
+      else if (c.wsTransfer && c.wsTransfer.auto && isPayDay(c, d)){ const amt = wsAuto(c, activeRec(), d, latestBal().wsc || 0, plannedExtra(d, null, true)); if (amt > 0) out.push({ date:d, l:'Virement Desjardins → WS', a:-amt, acc:'desj', todo:true, sub:'juste les paiements WS d’ici la prochaine paye' }); }
     }
     // Dernier jour d'un paiement qui peut attendre (ex. loyer du 1 au 11), s'il n'est pas noté comme payé
     activeRec().filter(r => r.until && r.until > r.day).forEach(r => { if (d === flexDeadline(r, d) && !(c.flexPaid||{})[flexKey(r, d)] && !out.some(x => x.date <= d && x.l === r.name))
@@ -2845,7 +2860,7 @@ function viewMoney(){
   h += `<section class="card"><div class="row between"><h2>3 · Paiements récurrents</h2><button class="ghost" data-act="recEdit" data-id="">+ Ajouter</button></div>
     ${groups.map(g => { const list = S.recurring.filter(r => r.account===g && r.active).sort((a,b)=>a.day-b.day); const tot = list.reduce((a,r)=>a+r.amount,0); return `<div><div class="row between" style="margin-top:6px"><h3>${ACC[g]}</h3><span class="num small"><b>${money(tot)}</b> / mois</span></div>${list.map(recLine).join('') || '<div class="muted small">Aucun.</div>'}</div>`; }).join('')}
     ${(() => { const off = S.recurring.filter(r => !r.active); return off.length ? `<details><summary>Inactifs (${off.length})</summary>${off.map(recLine).join('')}</details>` : ''; })()}
-    <div class="muted small">Virement automatique Desjardins → WS : ${money(c.wsTransfer.amount)} le ${c.wsTransfer.day} du mois.</div></section>`;
+    <div class="muted small">${c.wsTransfer.auto ? 'Virement Desjardins → WS : calculé à chaque paye, juste assez pour les paiements WS jusqu’à la paye suivante (ce qui est déjà dans WS est déduit).' : 'Virement Desjardins → WS : '+money(c.wsTransfer.amount)+' le '+c.wsTransfer.day+' du mois.'} <button class="ghost" data-act="settings" style="min-height:0;padding:0 4px">Changer</button></div></section>`;
   h += `<h2 style="margin-top:8px">Le réel comparé au plan</h2>`;
   // 2. Où j'en suis
   h += `<div class="small muted" style="margin-top:4px"><b>4 · Où j’en suis</b> : tes soldes réels comparés à la prévision, depuis tes derniers soldes.</div>` + perfCard(lastPerf());
@@ -4001,17 +4016,20 @@ function openSettings(){
   const c = cfg(), np = nextPayAfter(c, addDays(TODAY(),-1));
   openSheet('Paramètres', `<div class="muted small">Les objectifs (budget, carte, date visée) se règlent dans Argent → Mes objectifs.</div>
     <h3>Paye</h3><div class="grid2"><label class="f" for="gPay">Paye nette prévue ($)<input id="gPay" inputmode="decimal" value="${c.payAmount}"></label><label class="f" for="gNext">Prochaine paye<input id="gNext" type="date" value="${np}"></label></div>
-    <h3>Virement Desjardins → WS</h3><div class="grid2"><label class="f" for="gTa">Montant / mois<input id="gTa" inputmode="decimal" value="${c.wsTransfer.amount}"></label><label class="f" for="gTd">Jour du mois<input id="gTd" inputmode="numeric" value="${c.wsTransfer.day}"></label></div>
+    <h3>Virement Desjardins → WS</h3>
+    <label class="f" for="gTm">Mode<select id="gTm"><option value="auto"${c.wsTransfer.auto ? ' selected' : ''}>Automatique : à chaque paye, juste les paiements WS jusqu’à la suivante</option><option value="fixe"${c.wsTransfer.auto ? '' : ' selected'}>Montant fixe chaque mois</option></select></label>
+    <div class="grid2" id="gTfix"${c.wsTransfer.auto ? ' hidden' : ''}><label class="f" for="gTa">Montant / mois<input id="gTa" inputmode="decimal" value="${c.wsTransfer.amount}"></label><label class="f" for="gTd">Jour du mois<input id="gTd" inputmode="numeric" value="${c.wsTransfer.day}"></label></div>
     <h3>Capital One</h3><div class="grid2"><label class="f" for="gApr">Taux annuel (%)<input id="gApr" inputmode="decimal" value="${String(round2(c.capone.apr*100)).replace('.',',')}"></label><label class="f" for="gLim">Limite<input id="gLim" inputmode="decimal" value="${c.capone.limit}"></label><label class="f" for="gSd">Jour du relevé<input id="gSd" inputmode="numeric" value="${c.capone.stmtDay}"></label><label class="f" for="gDd">Jour d’échéance<input id="gDd" inputmode="numeric" value="${c.capone.dueDay}"></label></div>
     <h3>Corps</h3><label class="f" for="gGoal">Poids visé (lb)<input id="gGoal" inputmode="decimal" value="${c.goalWeight??''}"></label>
     <button class="primary" id="gSave">Enregistrer</button>
     <h3>Langue</h3><div class="row" translate="no">${['fr','en','it'].map(l => `<button class="seg" data-lang="${l}" aria-pressed="${(LANG||'fr')===l}">${LANGS[l]}</button>`).join('')}</div>
     ${accountHtml()}`, el => {
       accountMount(el);
+      el.querySelector('#gTm').onchange = e => { el.querySelector('#gTfix').hidden = e.target.value==='auto'; };
       el.querySelectorAll('[data-lang]').forEach(x => x.onclick = () => { if ((LANG||'fr')!==x.dataset.lang){ enqueue({ t:'settings', values:{ Langue:x.dataset.lang } }); setTimeout(() => setLang(x.dataset.lang), 300); } });
       el.querySelector('#gSave').onclick = () => { const g = id => num(el.querySelector(id).value);
         const nd = el.querySelector('#gNext').value, apr = g('#gApr');
-        const values = { Paye: g('#gPay') ?? c.payAmount, VirMontant: g('#gTa') ?? 0, VirJour: g('#gTd') || 1, Taux: apr==null ? c.capone.apr : apr/100, Limite: g('#gLim') ?? c.capone.limit,
+        const values = { Paye: g('#gPay') ?? c.payAmount, VirMode: el.querySelector('#gTm').value, VirMontant: g('#gTa') ?? 0, VirJour: g('#gTd') || 1, Taux: apr==null ? c.capone.apr : apr/100, Limite: g('#gLim') ?? c.capone.limit,
           JourReleve: g('#gSd') || c.capone.stmtDay, JourEcheance: g('#gDd') || c.capone.dueDay, PoidsVise: g('#gGoal') };
         if (nd) values.PayeRef = nd;
         sim = null; enqueue({ t:'settings', values }); closeSheet(); toast('Paramètres enregistrés.'); };
